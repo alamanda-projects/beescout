@@ -1297,6 +1297,12 @@ async def update_datacontract(
     try:
         payload = data.dict()
         payload.pop("contract_number", None)
+        # #170: field milik server — body update tidak boleh menimpanya (klien
+        # tidak mengirimnya, jadi tanpa ini semua ter-set null).
+        for key in ("created_by", "approval_status", "pending_changes", "pending_by"):
+            payload.pop(key, None)
+        if "managers" not in data.model_fields_set:
+            payload.pop("managers", None)
 
         if user_level in grplvladmin:
             # admin/root: langsung terapkan perubahan

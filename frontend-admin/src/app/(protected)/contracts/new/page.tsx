@@ -24,7 +24,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { toast } from 'sonner'
 import { Plus, Trash2, Loader2, RefreshCw, ChevronRight, ChevronLeft, Check, Info } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { CONTRACT_TYPES, CONSUMPTION_MODES, STAKEHOLDER_ROLE_GROUPS, STAKEHOLDER_ROLE_VALUES, LEGACY_STAKEHOLDER_ROLES, RETENTION_UNITS, QUALITY_DIMENSIONS } from '@/types/contract'
+import { CONTRACT_TYPES, CONSUMPTION_MODES, STAKEHOLDER_ROLE_GROUPS, STAKEHOLDER_ROLE_VALUES, LEGACY_STAKEHOLDER_ROLES, RETENTION_UNITS, QUALITY_DIMENSIONS, CONTRACT_TYPE_LABELS, STANDARD_VERSION, withCurrentValue } from '@/types/contract'
 import { isBusinessUser } from '@/types/user'
 import { COLUMN_FLAG_HELP, DATA_TYPE_HELP, SEMANTIC_HELP, SEMANTIC_CLASSIFICATIONS } from '@/lib/field-help'
 import { normalizeSemantic } from '@/lib/semantic'
@@ -121,6 +121,9 @@ const schema = z.object({
     is_pii: z.boolean().optional(),
     is_audit: z.boolean().optional(),
     is_mandatory: z.boolean().optional(),
+    // #170: tidak diedit di form, tapi wajib ada di skema supaya tidak terbuang.
+    tags: z.array(z.string()).nullish(),
+    sample_value: z.array(z.string()).nullish(),
     // #162 / ADR-0009 — blok semantic opsional. Wajib ada di skema zod:
     // field yang tidak terdaftar di sini akan dibuang diam-diam saat submit.
     semantic: z.object({
@@ -353,7 +356,7 @@ export default function NewContractPage() {
   const form = useForm<FormData>({
     resolver: zodResolver(schema),
     defaultValues: {
-      standard_version: '1.0',
+      standard_version: STANDARD_VERSION,
       contract_number: '',
       metadata: {
         version: '1.0.0',
@@ -520,7 +523,7 @@ export default function NewContractPage() {
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-1.5">
                   <Label>Standar Versi *</Label>
-                  <Input placeholder="1.0" {...register('standard_version')} />
+                  <Input placeholder={STANDARD_VERSION} {...register('standard_version')} />
                   {errors.standard_version && <p className="text-xs text-destructive">{errors.standard_version.message}</p>}
                 </div>
                 <div className="space-y-1.5">
@@ -576,12 +579,18 @@ export default function NewContractPage() {
               <div className="grid grid-cols-3 gap-4">
                 <div className="space-y-1.5">
                   <Label>Tipe Kontrak *</Label>
-                  <Select onValueChange={(v) => setValue('metadata.type', v)} defaultValue="">
-                    <SelectTrigger><SelectValue placeholder="Pilih tipe" /></SelectTrigger>
-                    <SelectContent>
-                      {CONTRACT_TYPES.map(t => <SelectItem key={t} value={t} className="capitalize">{t}</SelectItem>)}
-                    </SelectContent>
-                  </Select>
+                  <Controller
+                    control={form.control}
+                    name="metadata.type"
+                    render={({ field }) => (
+                      <Select value={field.value || ''} onValueChange={(v) => { if (v) field.onChange(v) }}>
+                        <SelectTrigger><SelectValue placeholder="Pilih tipe" /></SelectTrigger>
+                        <SelectContent>
+                          {withCurrentValue(CONTRACT_TYPES, field.value).map(t => <SelectItem key={t} value={t}>{CONTRACT_TYPE_LABELS[t] ?? t}</SelectItem>)}
+                        </SelectContent>
+                      </Select>
+                    )}
+                  />
                   {errors.metadata?.type && <p className="text-xs text-destructive">{errors.metadata.type.message}</p>}
                 </div>
                 <div className="space-y-1.5">
@@ -591,12 +600,18 @@ export default function NewContractPage() {
                 </div>
                 <div className="space-y-1.5">
                   <Label>Mode Konsumsi</Label>
-                  <Select onValueChange={(v) => setValue('metadata.consumption_mode', v)} defaultValue="">
-                    <SelectTrigger><SelectValue placeholder="Pilih mode" /></SelectTrigger>
-                    <SelectContent>
-                      {CONSUMPTION_MODES.map(m => <SelectItem key={m} value={m}>{m}</SelectItem>)}
-                    </SelectContent>
-                  </Select>
+                  <Controller
+                    control={form.control}
+                    name="metadata.consumption_mode"
+                    render={({ field }) => (
+                      <Select value={field.value || ''} onValueChange={(v) => { if (v) field.onChange(v) }}>
+                        <SelectTrigger><SelectValue placeholder="Pilih mode" /></SelectTrigger>
+                        <SelectContent>
+                          {withCurrentValue(CONSUMPTION_MODES, field.value).map(m => <SelectItem key={m} value={m}>{m}</SelectItem>)}
+                        </SelectContent>
+                      </Select>
+                    )}
+                  />
                 </div>
               </div>
 
@@ -695,7 +710,7 @@ export default function NewContractPage() {
                       <Select value={retentionUnit} onValueChange={setRetentionUnit}>
                         <SelectTrigger className="flex-1"><SelectValue /></SelectTrigger>
                         <SelectContent>
-                          {RETENTION_UNITS.map(u => <SelectItem key={u} value={u} className="capitalize">{u}</SelectItem>)}
+                          {withCurrentValue(RETENTION_UNITS, retentionUnit).map(u => <SelectItem key={u} value={u} className="capitalize">{u}</SelectItem>)}
                         </SelectContent>
                       </Select>
                     </div>

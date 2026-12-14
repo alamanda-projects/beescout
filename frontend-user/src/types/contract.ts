@@ -168,8 +168,17 @@ export const CONTRACT_TYPE_LABELS: Record<string, string> = {
   model: 'Model',
 }
 
-export const CONTRACT_TYPES     = ['dataset', 'api', 'stream', 'report', 'model'] as const
-export const CONSUMPTION_MODES  = ['batch', 'streaming', 'real-time', 'on-demand'] as const
+// #170 — selaras data-contract/docs/README.md. Spec tidak menutup daftar `type`,
+// jadi ini daftar saran; nilai tersimpan di luar daftar tetap dipertahankan
+// lewat withCurrentValue(). Kembar di frontend-admin & frontend-user.
+export const CONTRACT_TYPES = ['CSV', 'JSON', 'Table', 'BigQuery View', 'dataset', 'api', 'stream', 'report', 'model'] as const
+export const CONSUMPTION_MODES = ['Analytical', 'Operational'] as const
+export const STANDARD_VERSION = '0.5.0'
+
+/** Opsi Select + nilai tersimpan, supaya nilai lama tidak tampil kosong / tertimpa. */
+export function withCurrentValue(options: readonly string[], current?: string | null): string[] {
+  return current && !options.includes(current) ? [...options, current] : [...options]
+}
 export const RETENTION_UNITS    = ['tahun', 'bulan', 'pekan', 'hari', 'jam'] as const
 export const QUALITY_DIMENSIONS = [
   { value: 'completeness', label: 'Completeness' },
