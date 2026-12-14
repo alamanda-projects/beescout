@@ -13,6 +13,7 @@
 #   - frontend-user exposed on :3000
 #   - frontend-admin exposed on :3002 (container port 3001)
 #   - Next.js runs in dev mode (hot reload)
+#   - backend runs uvicorn --reload on mounted repository/app
 #   - MongoDB data is ephemeral (no persistent volume)
 # =======================
 
@@ -26,6 +27,11 @@ services:
       - disabled
 
   backend:
+    # StatReload (no watchfiles) polls *.py mtimes under --reload-dir
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8888 --reload --reload-dir /work/app
+    volumes:
+      # Same path the image COPYs into (repository/infra/python/Dockerfile)
+      - ./repository/app:/work/app:ro
     ports:
       - "8888:8888"
     environment:
