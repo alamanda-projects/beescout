@@ -241,7 +241,7 @@ Pilih tool sesuai fase kerja. Salah pilih = disk bloat (lihat issue #20).
 
 | Fase | Pakai | Alasan |
 |---|---|---|
-| Iterasi UI / bug fix / coding harian | `make dev` | `next dev` hot reload — edit file langsung kelihatan, **tidak** bikin image baru |
+| Iterasi UI / bug fix / coding harian | `make dev` | hot reload (`next dev` + `uvicorn --reload`) — edit source langsung kelihatan, **tanpa** rebuild image |
 | Verifikasi sebelum buka PR | `docker compose build` (1×) | Pastikan image production benar-benar build |
 | CI / release | `docker compose build` | Build artefak final |
 | Disk menumpuk | `make prune` | Hapus dangling image + build cache |
@@ -273,7 +273,14 @@ Run `docker system prune -f` periodically on active projects.
 
 ### Dev mode hot reload not working
 
-Dev mode (`make dev`) mounts source directories as volumes and runs `next dev`. The `NEXT_PUBLIC_API_BASE` in dev overlay points to `http://localhost:8888` directly. Ensure the backend port is exposed (`docker-compose.dev.yml`).
+Dev mode (`make dev`) mounts only these paths (see `docker-compose.dev.yml`):
+
+- `repository/app/` → backend, `uvicorn --reload`. Only `*.py` changes trigger a restart.
+- `frontend-*/src/` and `frontend-*/public/` → `next dev`.
+
+Anything else (Python packages, `package.json`, Next/Tailwind config, Dockerfile) needs `make dev` again, which rebuilds. Changed `.env` values also need `make dev` — a reload does not re-read container environment.
+
+The `NEXT_PUBLIC_API_BASE` in dev overlay points to `http://localhost:8888` directly. Ensure the backend port is exposed (`docker-compose.dev.yml`).
 
 ### Backend code change not taking effect
 
