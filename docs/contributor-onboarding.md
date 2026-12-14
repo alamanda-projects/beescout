@@ -77,14 +77,13 @@ cd beescout
 cp .env.example .env
 # Edit .env — minimal ganti MONGODB_PASS dan JWT secret (lihat komentar di file)
 
-# 3. Tambah ke /etc/hosts (sekali saja)
-echo "127.0.0.1 app.localhost admin.localhost" | sudo tee -a /etc/hosts
-
-# 4. Jalankan
+# 3. Jalankan
 make dev   # mode hot-reload — backend di :8888, admin :3002, user :3000
 ```
 
-Buka http://app.localhost (user) dan http://admin.localhost (admin). Detail lengkap di [getting-started.md](../getting-started.md).
+Database dev awalnya kosong, jadi buat akun Super Admin dulu di http://localhost:3002/setup. Setelah itu buka http://localhost:3002 (admin) dan http://localhost:3000 (user).
+
+Mode dev tidak memakai nginx. Alamat `app.localhost` / `admin.localhost` beserta entri `/etc/hosts` hanya diperlukan untuk `make up`. Detail lengkap di [getting-started.md](../getting-started.md).
 
 ### Langkah 2 — Baca konvensi kode (5 menit)
 
