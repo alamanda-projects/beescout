@@ -163,8 +163,6 @@ COOKIE_SECURE = config("COOKIE_SECURE", default="true").lower() == "true"
 # Rate limiter — key per client IP
 limiter = Limiter(key_func=get_remote_address)
 
-current_dateTime = datetime.now()
-
 # Database declaration
 usrcollection = database[col_usr]
 dccollection = database[col_dgr]
@@ -772,7 +770,7 @@ async def create_user(
         "data_domain": user_form.data_domain,
         "is_active": user_form.is_active,
         "type": "user",
-        "created_at": current_dateTime,
+        "created_at": datetime.now(),
     }
 
     # insert user
@@ -826,6 +824,7 @@ async def create_sakey(
 
     privatekey = create_private_key(user_data, sa_exp)
     expire_at = datetime.utcnow() + timedelta(days=sa_exp)
+    now = datetime.now()
 
     sa_data = {
         "client_id": clientid,
@@ -834,12 +833,12 @@ async def create_sakey(
         "private_key_sha256": _sakey_digest(privatekey),
         "type": "sa",
         "generated_by": user_uname,
-        "generated_at": current_dateTime,
+        "generated_at": now,
         "group_access": user_level,
         "data_domain": user_team,
         "is_active": True,
         "expire_at": expire_at,
-        "created_at": current_dateTime,
+        "created_at": now,
     }
     if scope:
         sa_data["scopes"] = sorted(set(scope))
@@ -852,7 +851,7 @@ async def create_sakey(
         "scopes": sa_data.get("scopes"),
         "private_key": privatekey,
         "generated_by": user_uname,
-        "generated_at": current_dateTime,
+        "generated_at": now,
     }
 
 
@@ -1184,7 +1183,7 @@ async def generate_contract_number(current_user: dict = Depends(token_verificati
     return {
         "contract_number": code,
         "generated_by": user_uname,
-        "generated_at": current_dateTime,
+        "generated_at": datetime.now(),
     }
 
 

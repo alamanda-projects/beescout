@@ -51,6 +51,8 @@ Identitas mesin untuk integrasi, dibuat oleh `developer`, `admin`, atau `root`.
 
 **Scope** hanya mempersempit hak pembuatnya, tidak pernah menambah. Jangkauan kontrak tetap mengikuti role & tim pembuat.
 
+> ⚠️ **Scope membatasi endpoint, bukan data.** Key `contracts:read` buatan `admin`/`root` bisa melihat daftar dan mengekspor **semua** kontrak. Untuk integrasi yang cukup dengan sebagian data, buat key dari akun `developer`: daftarnya hanya kontrak yang akun itu buat atau kelola, dan export-nya hanya kontrak timnya.
+
 | Scope | Endpoint yang diizinkan |
 |---|---|
 | `contracts:read` | `GET /datacontract/lists`, `GET /datacontract/{contract_number}/export` |
