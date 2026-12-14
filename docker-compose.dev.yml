@@ -11,7 +11,7 @@
 #   - backend exposed on :8888
 #   - db exposed on :27017 (for DB client tools)
 #   - frontend-user exposed on :3000
-#   - frontend-admin exposed on :3001
+#   - frontend-admin exposed on :3002 (container port 3001)
 #   - Next.js runs in dev mode (hot reload)
 #   - MongoDB data is ephemeral (no persistent volume)
 # =======================
@@ -30,7 +30,7 @@ services:
       - "8888:8888"
     environment:
       # Allow both FE dev servers to call backend
-      ALLOWED_ORIGINS: "http://localhost:3000,http://localhost:3001"
+      ALLOWED_ORIGINS: "http://localhost:3000,http://localhost:3002"
       # Disable secure cookie so it works without HTTPS in local dev
       COOKIE_SECURE: "false"
 
@@ -55,7 +55,7 @@ services:
       target: dev
     command: npm run dev
     ports:
-      - "3001:3001"
+      - "3002:3001"
     environment:
       NEXT_PUBLIC_API_BASE: http://localhost:8888
       API_INTERNAL_BASE: http://backend:8888
