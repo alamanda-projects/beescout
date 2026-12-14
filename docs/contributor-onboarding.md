@@ -81,7 +81,7 @@ cp .env.example .env
 echo "127.0.0.1 app.localhost admin.localhost" | sudo tee -a /etc/hosts
 
 # 4. Jalankan
-make dev   # mode hot-reload — backend di :8888, admin :3001, user :3000
+make dev   # mode hot-reload — backend di :8888, admin :3002, user :3000
 ```
 
 Buka http://app.localhost (user) dan http://admin.localhost (admin). Detail lengkap di [getting-started.md](../getting-started.md).
