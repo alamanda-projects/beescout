@@ -1,6 +1,6 @@
 [
   {
-    "standard_version": "0.1.0",
+    "standard_version": "0.5.0",
     "contract_number": "sampleCustomer001",
     "metadata": {
       "version": "1.0.0",
@@ -8,6 +8,8 @@
       "name": "customer profile sample",
       "owner": "data governance",
       "consumption_mode": "Analytical",
+      "effective_date": "2026-01-01",
+      "expiry_date": "2030-12-31",
       "description": {
         "purpose": "Contoh data contract untuk eksplorasi awal BeeScout.",
         "usage": "demo"
@@ -23,7 +25,14 @@
           "name": "Data Governance",
           "email": "governance@example.com",
           "role": "owner",
-          "date_in": "2026-01-01T00:00:00.000Z",
+          "date_in": "2026-01-01",
+          "date_out": null
+        },
+        {
+          "name": "Data Platform",
+          "email": "platform@example.com",
+          "role": "producer",
+          "date_in": "2026-01-01",
           "date_out": null
         }
       ],
@@ -47,9 +56,7 @@
         "frequency_unit": "d",
         "frequency_cron": "0 8 * * *",
         "retention": 1,
-        "retention_unit": "y",
-        "effective_date": "2026-01-01T00:00:00.000Z",
-        "end_of_contract": null
+        "retention_unit": "tahun"
       }
     },
     "model": [

@@ -134,6 +134,16 @@ Every raw `<button>` used as a non-submit action **must** have an explicit `type
 
 Shadcn `<Button>` defaults to `type="button"` (defensive default in [frontend-admin/src/components/ui/button.tsx](frontend-admin/src/components/ui/button.tsx)) — submit buttons must be explicit (`<Button type="submit">`). Enforced in CI by [scripts/qa-form-buttons.sh](scripts/qa-form-buttons.sh). See [docs/form-buttons.md](docs/form-buttons.md) for the full convention.
 
+### Simpan ulang tidak boleh menghilangkan data (#170)
+
+`/datacontract/update` mengganti `metadata` & `model` seutuhnya, jadi apa pun yang tidak dikirim form akan hilang.
+
+- **Zod membuang field yang tidak terdaftar** — field yang tidak diedit pun (mis. `tags`, `sample_value`) wajib ada di skema **dan** di prefill keempat halaman form. Halaman edit menyebar `contract.metadata` sebelum nilai form.
+- **Select berisi nilai tersimpan** pakai `withCurrentValue(OPTIONS, current)` supaya nilai lama di luar daftar tidak tampil kosong.
+- **State di luar RHF** (mis. satuan retensi) wajib ikut di-prefill dari data.
+- **Field milik server** (`created_by`, `approval_status`, `pending_*`) dibuang dari payload update di backend; `managers` hanya diubah bila dikirim.
+- `CONTRACT_TYPES`, `CONSUMPTION_MODES`, `STANDARD_VERSION` di `types/contract.ts` harus selaras dengan spec — dijaga `repository/tests/test_form_spec_alignment.py`.
+
 ### API Client
 
 `frontend-admin/src/lib/api/` and `frontend-user/src/lib/api/` — Axios instance with:

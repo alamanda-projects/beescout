@@ -25,7 +25,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { toast } from 'sonner'
 import { Plus, Trash2, Loader2, ArrowLeft, Save, Info } from 'lucide-react'
-import { CONTRACT_TYPES, CONSUMPTION_MODES, STAKEHOLDER_ROLE_GROUPS, STAKEHOLDER_ROLE_VALUES, LEGACY_STAKEHOLDER_ROLES, RETENTION_UNITS } from '@/types/contract'
+import { CONTRACT_TYPES, CONSUMPTION_MODES, STAKEHOLDER_ROLE_GROUPS, STAKEHOLDER_ROLE_VALUES, LEGACY_STAKEHOLDER_ROLES, RETENTION_UNITS, CONTRACT_TYPE_LABELS, STANDARD_VERSION, withCurrentValue } from '@/types/contract'
 import { isBusinessUser } from '@/types/user'
 import { COLUMN_FLAG_HELP, DATA_TYPE_HELP, SEMANTIC_HELP, SEMANTIC_CLASSIFICATIONS } from '@/lib/field-help'
 import { normalizeSemantic } from '@/lib/semantic'
@@ -116,6 +116,9 @@ const schema = z.object({
     is_pii: z.boolean().optional(),
     is_audit: z.boolean().optional(),
     is_mandatory: z.boolean().optional(),
+    // #170: tidak diedit di form, tapi wajib ada di skema supaya tidak terbuang.
+    tags: z.array(z.string()).nullish(),
+    sample_value: z.array(z.string()).nullish(),
     // #162 / ADR-0009 — blok semantic opsional. Wajib ada di skema zod:
     // field yang tidak terdaftar di sini akan dibuang diam-diam saat submit.
     semantic: z.object({
@@ -177,7 +180,7 @@ export default function EditContractPage() {
   const form = useForm<FormData>({
     resolver: zodResolver(schema),
     defaultValues: {
-      standard_version: '1.0',
+      standard_version: STANDARD_VERSION,
       contract_number: '',
       metadata: { version: '', type: '', name: '', owner: '', consumption_mode: '', effective_date: '', expiry_date: '', description: { purpose: '', usage: '' }, sla: { availability_start: undefined as any, availability_end: undefined as any, availability_unit: 'h' as 'h' | 'd', frequency: undefined as any, frequency_unit: 'h' as 'm' | 'h' | 'd', frequency_cron: '', retention: '' }, stakeholders: [], consumer: [], quality: [] },
       model: [],
@@ -204,6 +207,9 @@ export default function EditContractPage() {
     } else if (retentionStr) {
       setRetentionValue(retentionStr)
     }
+    // #170: satuan disimpan terpisah — tanpa ini selalu tertimpa default 'tahun'.
+    const storedUnit = (m.sla as any)?.retention_unit
+    if (storedUnit) setRetentionUnit(storedUnit)
 
     // #103: terima top-level (new shape) atau legacy sla.effective_date/end_of_contract.
     const toDateInput = (v: unknown): string =>
@@ -212,7 +218,7 @@ export default function EditContractPage() {
     const expiryRaw = (m as any).expiry_date ?? (m.sla as any)?.end_of_contract
 
     form.reset({
-      standard_version: contract.standard_version ?? '1.0',
+      standard_version: contract.standard_version ?? STANDARD_VERSION,
       contract_number: contract.contract_number,
       metadata: {
         version: m.version ?? '',
@@ -267,6 +273,8 @@ export default function EditContractPage() {
       model: (contract.model ?? []).map((col: any) => ({
         column: col.column ?? '',
         business_name: col.business_name ?? '',
+        tags: col.tags ?? undefined,
+        sample_value: col.sample_value ?? undefined,
         logical_type: col.logical_type ?? '',
         physical_type: col.physical_type ?? '',
         description: col.description ?? '',
@@ -342,8 +350,10 @@ export default function EditContractPage() {
       const payload = {
         ...data,
         metadata: {
+          // #170: pertahankan field yang tidak ada di form (prev_contract, dll).
+          ...(contract?.metadata as any),
           ...data.metadata,
-          stakeholders: data.metadata.stakeholders?.filter(s => s.name) ?? [],
+          stakeholders: data.metadata.stakeholders?.filter(s => s.name).map(s => ({ ...s, date_out: s.date_out || undefined })) ?? [],
           consumer: (data.metadata.consumer ?? []).filter(c => c.name?.trim()),
           quality: data.metadata.quality?.filter(q => q.code) ?? [],
           description: {
@@ -525,7 +535,7 @@ export default function EditContractPage() {
                       <Select value={field.value || ''} onValueChange={(v) => { if (v) field.onChange(v) }}>
                         <SelectTrigger><SelectValue placeholder="Pilih tipe" /></SelectTrigger>
                         <SelectContent>
-                          {CONTRACT_TYPES.map(t => <SelectItem key={t} value={t} className="capitalize">{t}</SelectItem>)}
+                          {withCurrentValue(CONTRACT_TYPES, field.value).map(t => <SelectItem key={t} value={t}>{CONTRACT_TYPE_LABELS[t] ?? t}</SelectItem>)}
                         </SelectContent>
                       </Select>
                     )}
@@ -546,7 +556,7 @@ export default function EditContractPage() {
                       <Select value={field.value || ''} onValueChange={(v) => { if (v) field.onChange(v) }}>
                         <SelectTrigger><SelectValue placeholder="Pilih mode" /></SelectTrigger>
                         <SelectContent>
-                          {CONSUMPTION_MODES.map(m => <SelectItem key={m} value={m}>{m}</SelectItem>)}
+                          {withCurrentValue(CONSUMPTION_MODES, field.value).map(m => <SelectItem key={m} value={m}>{m}</SelectItem>)}
                         </SelectContent>
                       </Select>
                     )}
@@ -638,10 +648,10 @@ export default function EditContractPage() {
                     <div className="flex gap-2">
                       <Input type="number" min="1" placeholder="Jumlah" className="w-24"
                         value={retentionValue} onChange={(e) => setRetentionValue(e.target.value)} />
-                      <Select value={retentionUnit} onValueChange={setRetentionUnit}>
+                      <Select value={retentionUnit} onValueChange={(v) => { if (v) setRetentionUnit(v) }}>
                         <SelectTrigger className="flex-1"><SelectValue /></SelectTrigger>
                         <SelectContent>
-                          {RETENTION_UNITS.map(u => <SelectItem key={u} value={u} className="capitalize">{u}</SelectItem>)}
+                          {withCurrentValue(RETENTION_UNITS, retentionUnit).map(u => <SelectItem key={u} value={u} className="capitalize">{u}</SelectItem>)}
                         </SelectContent>
                       </Select>
                     </div>

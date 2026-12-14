@@ -3,7 +3,7 @@ metadata:
   type: CSV
   name: customer list
   owner: marketing division
-  consumption_mode: Analytical # [Analytical, Transactional]
+  consumption_mode: Analytical # [Analytical, Operational]
   description:
     purpose: This dataset will be used to combine with others dataset for specific use case. # purpose of this dataset.
     usage: private # explains the use of datasets for certain purposes [private, public]
