@@ -45,6 +45,7 @@ from app.core.verificator import (
     derive_team_scope,
     token_verification,
     SA_SCOPES,
+    sakey_expired,
     grplvlroot,
     grplvladmin,
     grplvldev,
@@ -643,7 +644,7 @@ async def login_with_sakey(request: Request, credentials: dict = Body(...)):
     if not sa_user:
         raise HTTPException(status_code=401, detail=random.choice(usrnotallowed))
 
-    if not verify_sakey_secret(sa_user, private_key):
+    if sakey_expired(sa_user) or not verify_sakey_secret(sa_user, private_key):
         raise HTTPException(status_code=401, detail=random.choice(usrnotallowed))
 
     access_token = create_jwt_token_sakey(
@@ -659,7 +660,7 @@ async def login_with_sakey(request: Request, credentials: dict = Body(...)):
         sa_exp * 24 * 60,  # convert days to minutes
     )
 
-    expire_at = datetime.utcnow() + timedelta(days=sa_exp)
+    expire_at = sa_user.get("expire_at") or datetime.utcnow() + timedelta(days=sa_exp)
     response = JSONResponse(
         content={
             "message": "Login successful (SAKey)",

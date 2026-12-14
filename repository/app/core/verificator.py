@@ -9,6 +9,7 @@ from fastapi import HTTPException, Header, Depends, Request
 from fastapi.security import OAuth2PasswordBearer
 import jwt
 from app.core.connection import database, col_dgr, col_usr
+from datetime import datetime
 from app.core.hasher import Hasher
 from app.info.app_info import usr_403, usr_401_unauth, usr_401_inact, dc_404
 from decouple import config
@@ -204,12 +205,18 @@ def _decode_session(token: str) -> dict:
     )
 
 
+def sakey_expired(doc: dict) -> bool:
+    """`expire_at` disimpan sebagai datetime UTC naif saat key dibuat."""
+    expire_at = doc.get("expire_at")
+    return bool(expire_at) and expire_at < datetime.utcnow()
+
+
 async def _authorize_sakey(request: Request, payload: dict) -> None:
     """Dokumen key di DB adalah sumber kebenaran: status aktif dan scope."""
     doc = await usrcollection.find_one(
         {"client_id": payload.get("cln"), "type": "sa"}
     )
-    if not doc or not doc.get("is_active"):
+    if not doc or not doc.get("is_active") or sakey_expired(doc):
         raise HTTPException(status_code=401, detail=usrnotactive)
 
     scopes = doc.get("scopes")

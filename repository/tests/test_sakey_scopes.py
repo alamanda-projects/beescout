@@ -5,6 +5,8 @@ Token dibuat sungguhan (bukan dependency override) supaya seluruh jalur
 autentikasi ikut teruji.
 """
 
+from datetime import datetime, timedelta
+
 import pytest
 
 from app.core.generator import (
@@ -276,3 +278,34 @@ async def test_other_user_cannot_revoke(client):
 
     assert res.status_code == 404
     mocks["usr"].update_one.assert_not_awaited()
+
+
+# ── Masa berlaku ───────────────────────────────────────────────────────────────
+
+
+@pytest.mark.asyncio
+async def test_expired_key_cannot_log_in(client):
+    ac, mocks = client
+    cid = cn_generator()
+    real = create_private_key(_claims(cid), sa_exp)
+    mocks["usr"].find_one.return_value = _sa_doc(
+        cid,
+        private_key=Hasher.get_password_hash(real),
+        expire_at=datetime.utcnow() - timedelta(days=1),
+    )
+
+    res = await ac.post(
+        "/login/midware", json={"client_id": cid, "private_key": real}
+    )
+
+    assert res.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_expired_key_session_is_rejected(client):
+    ac, mocks = client
+    _, headers = _sa_session(mocks, expire_at=datetime.utcnow() - timedelta(days=1))
+
+    res = await ac.get("/sakey/verify", headers=headers)
+
+    assert res.status_code == 401
