@@ -280,6 +280,16 @@ async def test_other_user_cannot_revoke(client):
     mocks["usr"].update_one.assert_not_awaited()
 
 
+@pytest.mark.asyncio
+async def test_root_can_revoke_other_users_key(client):
+    ac, mocks = client
+    mocks["usr"].find_one.return_value = _sa_doc("cid123")
+
+    res = await ac.delete("/sakey/cid123", headers=_user_session("root", "root_user"))
+
+    assert res.status_code == 200, res.text
+    assert mocks["usr"].update_one.await_args.args[1]["$set"]["is_active"] is False
+
 # ── Masa berlaku ───────────────────────────────────────────────────────────────
 
 
