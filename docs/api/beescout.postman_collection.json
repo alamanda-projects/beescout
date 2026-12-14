@@ -163,9 +163,17 @@
               "path": [
                 "sakey",
                 "create"
+              ],
+              "query": [
+                {
+                  "key": "scope",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                }
               ]
             },
-            "description": ""
+            "description": "Buat SA Key. Tanpa `scope` → akses penuh sesuai role pembuat.\n\nDengan `scope` (bisa diulang) → key hanya boleh memanggil endpoint scope itu\n(#144). Scope hanya mempersempit, tidak pernah menambah hak pembuatnya."
           },
           "response": []
         },
@@ -185,6 +193,50 @@
               ]
             },
             "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "GET /sakey/verify — Verify Sakey",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/sakey/verify",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "sakey",
+                "verify"
+              ]
+            },
+            "description": "Cek sesi SA Key masih berlaku beserta scope-nya (#144)."
+          },
+          "response": []
+        },
+        {
+          "name": "DELETE /sakey/{client_id} — Revoke Sakey",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/sakey/:client_id",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "sakey",
+                ":client_id"
+              ],
+              "variable": [
+                {
+                  "key": "client_id",
+                  "value": ""
+                }
+              ]
+            },
+            "description": "Cabut SA Key (#144). Sesi yang sudah terbit ikut ditolak seketika.\n\nRotasi tanpa downtime: buat key baru → pindahkan konsumen → cabut key lama."
           },
           "response": []
         },

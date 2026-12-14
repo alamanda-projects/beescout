@@ -68,6 +68,6 @@ sa_secret = sa_key + sa_tkn
 def create_private_key(data: dict, expires_delta: int):
     to_encode = data.copy()
     expire = datetime.utcnow() + timedelta(days=expires_delta)
-    to_encode.update({"exp": expire, "iss": "BeeScout", "typ": "user"})
+    to_encode.update({"exp": expire, "iss": "BeeScout", "typ": "sa-key"})
     encoded_jwt = jwt.encode(to_encode, sa_secret, algorithm=sa_alg)
     return encoded_jwt

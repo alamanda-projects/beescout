@@ -5,14 +5,14 @@
 # # # Function: Main script
 # # # =======================
 
-from fastapi import FastAPI, HTTPException, Depends, Request, Body, UploadFile, File
+from fastapi import FastAPI, HTTPException, Depends, Request, Body, UploadFile, File, Query
 from pymongo.errors import DuplicateKeyError
 from fastapi.responses import JSONResponse, RedirectResponse, HTMLResponse, Response
 from fastapi.middleware.cors import CORSMiddleware
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.util import get_remote_address
 from slowapi.errors import RateLimitExceeded
-from typing import Dict, get_args
+from typing import Dict, List, Optional, get_args
 from app.model.users import UserCreate, SetupRequest
 from app.model.domains import DomainCreate, DomainUpdate
 from app.core.connection import database, col_usr, col_dgr, col_apr, col_dom
@@ -33,7 +33,9 @@ from app.core.generator import (
     create_jwt_token_sakey,
     create_private_key,
     tkn_exp,
+    sa_alg,
     sa_exp,
+    sa_secret,
 )
 from datetime import datetime, timedelta
 from app.core.verificator import (
@@ -42,6 +44,8 @@ from app.core.verificator import (
     access_verification_filter,
     derive_team_scope,
     token_verification,
+    SA_SCOPES,
+    sakey_expired,
     grplvlroot,
     grplvladmin,
     grplvldev,
@@ -49,6 +53,9 @@ from app.core.verificator import (
 )
 from app.info.app_info import *
 from decouple import config
+import hashlib
+import hmac
+import jwt
 import logging
 import random
 import yaml
@@ -233,6 +240,31 @@ async def require_admin(current_user: dict = Depends(token_verification)):
 async def require_any(current_user: dict = Depends(token_verification)):
     await access_verification(current_user["lvl"], current_user["sts"], grplvlall)
     return current_user
+
+
+# ── SA Key helpers ────────────────────────────────────────────────────────────
+
+
+def _sakey_digest(private_key: str) -> str:
+    return hashlib.sha256(private_key.encode()).hexdigest()
+
+
+def verify_sakey_secret(doc: dict, private_key: str) -> bool:
+    """Cocokkan private key dengan dokumen SA.
+
+    Key lama tersimpan sebagai bcrypt, yang hanya membaca 72 byte pertama —
+    karena itu tanda tangan JWT penuh wajib diverifikasi lebih dulu.
+    """
+    digest = doc.get("private_key_sha256")
+    if digest:
+        return hmac.compare_digest(digest, _sakey_digest(private_key))
+    try:
+        claims = jwt.decode(private_key, sa_secret, algorithms=[sa_alg])
+    except jwt.PyJWTError:
+        return False
+    return claims.get("cln") == doc.get("client_id") and Hasher.verify_password(
+        private_key, doc["private_key"]
+    )
 
 
 # ── Domain helpers ────────────────────────────────────────────────────────────
@@ -612,13 +644,14 @@ async def login_with_sakey(request: Request, credentials: dict = Body(...)):
     if not sa_user:
         raise HTTPException(status_code=401, detail=random.choice(usrnotallowed))
 
-    if not Hasher.verify_password(private_key, sa_user["private_key"]):
+    if sakey_expired(sa_user) or not verify_sakey_secret(sa_user, private_key):
         raise HTTPException(status_code=401, detail=random.choice(usrnotallowed))
 
     access_token = create_jwt_token_sakey(
         {
             "client_id": sa_user["client_id"],
             "cln": sa_user["client_id"],
+            "usr": sa_user.get("generated_by"),
             "lvl": sa_user["group_access"],
             "sts": sa_user["is_active"],
             "tim": sa_user["data_domain"],
@@ -627,7 +660,7 @@ async def login_with_sakey(request: Request, credentials: dict = Body(...)):
         sa_exp * 24 * 60,  # convert days to minutes
     )
 
-    expire_at = datetime.utcnow() + timedelta(days=sa_exp)
+    expire_at = sa_user.get("expire_at") or datetime.utcnow() + timedelta(days=sa_exp)
     response = JSONResponse(
         content={
             "message": "Login successful (SAKey)",
@@ -749,7 +782,15 @@ async def create_user(
 
 
 @app.get("/sakey/create", tags=["user"])
-async def create_sakey(current_user: dict = Depends(token_verification)):
+async def create_sakey(
+    scope: Optional[List[str]] = Query(None),
+    current_user: dict = Depends(token_verification),
+):
+    """Buat SA Key. Tanpa `scope` → akses penuh sesuai role pembuat.
+
+    Dengan `scope` (bisa diulang) → key hanya boleh memanggil endpoint scope itu
+    (#144). Scope hanya mempersempit, tidak pernah menambah hak pembuatnya.
+    """
     if current_user.get("typ") != "user":
         raise HTTPException(status_code=403, detail=random.choice(botnotallowed))
 
@@ -764,6 +805,14 @@ async def create_sakey(current_user: dict = Depends(token_verification)):
     if user_level not in grplvldev or user_status == False:
         raise HTTPException(status_code=403, detail=random.choice(usrnotallowed))
 
+    unknown = sorted(set(scope or []) - set(SA_SCOPES))
+    if unknown:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Scope tidak dikenal: {', '.join(unknown)}. "
+                   f"Tersedia: {', '.join(sorted(SA_SCOPES))}.",
+        )
+
     clientid = cn_generator()
 
     user_data = {
@@ -776,12 +825,13 @@ async def create_sakey(current_user: dict = Depends(token_verification)):
     }
 
     privatekey = create_private_key(user_data, sa_exp)
-    hashed_privatekey = Hasher.get_password_hash(privatekey)
     expire_at = datetime.utcnow() + timedelta(days=sa_exp)
 
     sa_data = {
         "client_id": clientid,
-        "private_key": hashed_privatekey,
+        # SHA-256, bukan bcrypt: bcrypt hanya membaca 72 byte pertama, padahal
+        # awal JWT bisa ditebak dari client_id. Key-nya sendiri ber-entropi tinggi.
+        "private_key_sha256": _sakey_digest(privatekey),
         "type": "sa",
         "generated_by": user_uname,
         "generated_at": current_dateTime,
@@ -791,12 +841,15 @@ async def create_sakey(current_user: dict = Depends(token_verification)):
         "expire_at": expire_at,
         "created_at": current_dateTime,
     }
+    if scope:
+        sa_data["scopes"] = sorted(set(scope))
 
     # insert user
     await usrcollection.insert_one(sa_data)
 
     return {
         "client_id": clientid,
+        "scopes": sa_data.get("scopes"),
         "private_key": privatekey,
         "generated_by": user_uname,
         "generated_at": current_dateTime,
@@ -827,7 +880,8 @@ async def list_sakeys(current_user: dict = Depends(token_verification)):
             {
                 "client_id": sakey.get("client_id"),
                 "generated_at": sakey.get("generated_at"),
-                "is_active": current_user.get("sts"),
+                "is_active": sakey.get("is_active"),
+                "scopes": sakey.get("scopes"),
                 "expire_at": sakey.get("expire_at"),
             }
         )
@@ -835,10 +889,62 @@ async def list_sakeys(current_user: dict = Depends(token_verification)):
     return {"sakeys": sakey_list}
 
 
+@app.get("/sakey/verify", tags=["user"])
+async def verify_sakey(current_user: dict = Depends(token_verification)):
+    """Cek sesi SA Key masih berlaku beserta scope-nya (#144)."""
+    if current_user.get("typ") != "sa":
+        raise HTTPException(status_code=403, detail=random.choice(hmnnotallowed))
+
+    doc = await usrcollection.find_one(
+        {"client_id": current_user.get("cln"), "type": "sa"}
+    )
+    return {
+        "client_id": doc.get("client_id"),
+        "group_access": doc.get("group_access"),
+        "data_domain": doc.get("data_domain"),
+        "scopes": doc.get("scopes"),
+        "is_active": doc.get("is_active"),
+        "expire_at": doc.get("expire_at"),
+    }
+
+
+@app.delete("/sakey/{client_id}", tags=["user"])
+async def revoke_sakey(
+    client_id: str, current_user: dict = Depends(token_verification)
+):
+    """Cabut SA Key (#144). Sesi yang sudah terbit ikut ditolak seketika.
+
+    Rotasi tanpa downtime: buat key baru → pindahkan konsumen → cabut key lama.
+    """
+    if current_user.get("typ") != "user":
+        raise HTTPException(status_code=403, detail=random.choice(botnotallowed))
+    await access_verification(
+        current_user.get("lvl"), current_user.get("sts"), grplvlall
+    )
+
+    doc = await usrcollection.find_one({"client_id": client_id, "type": "sa"})
+    # 404 juga untuk key milik orang lain — tidak membocorkan keberadaannya.
+    if not doc or (
+        current_user.get("lvl") not in grplvlroot
+        and doc.get("generated_by") != current_user.get("usr")
+    ):
+        raise HTTPException(status_code=404, detail="SA Key tidak ditemukan.")
+
+    await usrcollection.update_one(
+        {"client_id": client_id, "type": "sa"},
+        {"$set": {
+            "is_active": False,
+            "revoked_at": datetime.now().isoformat(),
+            "revoked_by": current_user.get("usr"),
+        }},
+    )
+    return {"message": "SA Key dicabut."}
+
+
 @app.get("/user/lists", tags=["user"])
 async def list_users(current_user: dict = Depends(require_admin)):
     """List semua user. Hanya dapat diakses oleh root dan admin."""
-    cursor = usrcollection.find({}, {"_id": 0, "password": 0, "private_key": 0})
+    cursor = usrcollection.find({}, {"_id": 0, "password": 0, "private_key": 0, "private_key_sha256": 0})
     users = await cursor.to_list(length=500)
     return users
 

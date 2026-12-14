@@ -36,6 +36,31 @@ SA_SECRET_KEY=openssl rand -hex 32
 MONGODB_PASS=GantiDenganPasswordKuat
 ```
 
+## 🤖 SA Key (Service Account)
+
+Identitas mesin untuk integrasi, dibuat oleh `developer`, `admin`, atau `root`.
+
+| Aksi | Endpoint | Catatan |
+|---|---|---|
+| Buat | `GET /sakey/create?scope=contracts:read` | Tanpa `scope` → akses penuh sesuai role pembuat |
+| Login | `POST /login/midware` (`client_id`, `private_key`) | Sesi dikirim sebagai cookie `access_token` |
+| Verifikasi | `GET /sakey/verify` | Mengembalikan scope & status key |
+| Cabut | `DELETE /sakey/{client_id}` | Pembuat key atau root; sesi aktif langsung ditolak |
+
+`private_key` hanya ditampilkan sekali, dan **bukan** token sesi — tukarkan lewat `/login/midware`.
+
+**Scope** hanya mempersempit hak pembuatnya, tidak pernah menambah. Jangkauan kontrak tetap mengikuti role & tim pembuat.
+
+| Scope | Endpoint yang diizinkan |
+|---|---|
+| `contracts:read` | `GET /datacontract/lists`, `GET /datacontract/{contract_number}/export` |
+
+`/sakey/verify` dan `/sakey/me` selalu boleh.
+
+**Rotasi tanpa downtime:** buat key baru → pindahkan konsumen ke key baru → cabut key lama.
+
+---
+
 ## 🔁 Rotasi Secret (Production)
 
 Rotasi secret diperlukan secara berkala dan **wajib segera** bila ada dugaan

@@ -9,6 +9,7 @@ from fastapi import HTTPException, Header, Depends, Request
 from fastapi.security import OAuth2PasswordBearer
 import jwt
 from app.core.connection import database, col_dgr, col_usr
+from datetime import datetime
 from app.core.hasher import Hasher
 from app.info.app_info import usr_403, usr_401_unauth, usr_401_inact, dc_404
 from decouple import config
@@ -169,6 +170,69 @@ tkn_secret = tkn_key + tkn_tkn
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="")
 
+# #144 — scope SA Key, deny-by-default: key ber-`scopes` hanya boleh memanggil
+# route yang terdaftar di sini (route template, bukan path mentah). Endpoint baru
+# otomatis tertutup sampai ditambahkan. Key tanpa `scopes` = akses penuh sesuai role.
+SA_SCOPES = {
+    "contracts:read": {
+        ("GET", "/datacontract/lists"),
+        ("GET", "/datacontract/{contract_number}/export"),
+    },
+}
+SA_ALWAYS_ALLOWED = {("GET", "/sakey/verify"), ("GET", "/sakey/me")}
+
+
+def _decode_session(token: str) -> dict:
+    """Hanya sesi yang valid: token SA (`typ=sa`) atau sesi user (`typ=user`).
+
+    Private key SA ikut ditandatangani dengan secret SA tetapi BUKAN sesi —
+    tanpa cek `typ` ia bisa dipakai langsung sebagai cookie user pembuatnya.
+    """
+    for secret, algorithm, typ in (
+        (sa_secret, sa_alg, "sa"),
+        (tkn_secret, tkn_alg, "user"),
+    ):
+        try:
+            payload = jwt.decode(token, secret, algorithms=[algorithm])
+        except jwt.PyJWTError:
+            continue
+        if payload.get("typ") == typ:
+            return payload
+    raise HTTPException(
+        status_code=401,
+        detail=usr_401_cnvc,
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+
+
+def sakey_expired(doc: dict) -> bool:
+    """`expire_at` disimpan sebagai datetime UTC naif saat key dibuat."""
+    expire_at = doc.get("expire_at")
+    return bool(expire_at) and expire_at < datetime.utcnow()
+
+
+async def _authorize_sakey(request: Request, payload: dict) -> None:
+    """Dokumen key di DB adalah sumber kebenaran: status aktif dan scope."""
+    doc = await usrcollection.find_one(
+        {"client_id": payload.get("cln"), "type": "sa"}
+    )
+    if not doc or not doc.get("is_active") or sakey_expired(doc):
+        raise HTTPException(status_code=401, detail=usrnotactive)
+
+    scopes = doc.get("scopes")
+    payload["scopes"] = scopes
+    if scopes is None:
+        return
+
+    allowed = set(SA_ALWAYS_ALLOWED)
+    for scope in scopes:
+        allowed |= SA_SCOPES.get(scope, set())
+    route = request.scope.get("route")
+    if (request.method, getattr(route, "path", None)) not in allowed:
+        raise HTTPException(
+            status_code=403, detail="Di luar scope SA Key ini."
+        )
+
 
 async def token_verification(request: Request):
     token = request.cookies.get("access_token")
@@ -180,17 +244,7 @@ async def token_verification(request: Request):
         )
 
     token = token.replace("Bearer ", "")
-    
-    try:
-        payload = jwt.decode(token, sa_secret, algorithms=[sa_alg])
-        return payload
-    except jwt.PyJWTError:
-        try:
-            payload = jwt.decode(token, tkn_secret, algorithms=[tkn_alg])
-            return payload
-        except jwt.PyJWTError:
-            raise HTTPException(
-                status_code=401,
-                detail=usr_401_cnvc,
-                headers={"WWW-Authenticate": "Bearer"},
-            )
+    payload = _decode_session(token)
+    if payload.get("typ") == "sa":
+        await _authorize_sakey(request, payload)
+    return payload
