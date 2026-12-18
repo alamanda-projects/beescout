@@ -46,7 +46,7 @@
 | Istilah teknis | Padanan bisnis (ID) | Penjelasan singkat | Dipakai di UI |
 |---|---|---|---|
 | RBAC (Role-Based Access Control) | Hak Akses Berdasarkan Peran | Sistem keamanan: hak akses ditentukan berdasarkan peran user | (umumnya di docs/dev, jarang di UI) |
-| Role / Group Access | Peran (sistem) | Kategori user di sistem: `root`, `admin`, `developer`, `business_user` (alias `user`). **Beda dari Stakeholder Role** — yang ini melekat ke akun user, bukan ke kontrak. | Peran |
+| Role / Group Access | Peran (sistem) | Kategori user di sistem: `root`, `admin`, `developer`, `business_user`. **Beda dari Stakeholder Role** — yang ini melekat ke akun user, bukan ke kontrak. | Peran |
 | Stakeholder Role | Peran (di Kontrak) | Fungsi user terhadap **kontrak spesifik**: `owner`, `producer`, `consumer`, `reviewer`. **Bukan job title.** 1 user dengan jabatan sama bisa berbeda role di kontrak berbeda (mis. Mas Dimas jadi `producer` di Kontrak A, `consumer` di Kontrak B). Spec: [`/data-contract/docs/README.md`](../data-contract/docs/README.md) line 94. | Pemilik / Produser / Konsumen / Pengawas |
 | Data Domain | Domain Data | Pengelompokan data berdasarkan unit bisnis (mis. penjualan, marketing, finance), tersimpan di tiap user sebagai `data_domain`. **Kunci akses-view kontrak** (ADR-0007): sebuah kontrak terlihat oleh tim bila ada `stakeholders[role∈(consumer,producer)]` ber-`username` yang `data_domain`-nya = slug tim — diturunkan oleh `derive_team_scope()`. `metadata.consumer[].name` **tidak** lagi dipakai untuk akses (#94 Phase 3). | Domain Data |
 | Service Account | Akun Layanan | Akun khusus untuk sistem-ke-sistem (bukan manusia), pakai key bukan password | Akun Layanan / SA |

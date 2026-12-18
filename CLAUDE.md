@@ -43,6 +43,12 @@ The maintainer (single, [@haninp](https://github.com/haninp)) operates **brainst
 6. **Branch naming**: `<type>/<issue#>-<slug>` where `type` ∈ `fix | feat | chore | docs | refactor`. Example: `fix/12-unique-contract-number`.
 7. **Squash-merge only** (project default). The branch is deleted on merge.
 
+### Bug fix, self-review, and runtime evidence
+
+- **Bug fix starts with a failing test.** Write the test that reproduces the bug, run it and see it fail, then fix. The frontends have no unit test runner: for a UI-only bug, write the reproduction steps and run them in the browser before and after the fix.
+- **Review your own diff before opening a PR.** Read `git diff main...HEAD` for correctness (edge cases, error paths), readability, fit with existing patterns, security (input, role gating, secrets), and performance (unbounded queries, N+1). The maintainer reviews from a phone, so don't rely on that review to catch what you can.
+- **Show runtime evidence when behavior changes.** Passing tests and `tsc` are not enough for a UI or API change: run `make dev`, exercise it, and put the output or screenshot in the PR. If you could not run it, say so in the PR.
+
 ### When the task is non-trivial
 
 Use the plan mode (Claude Code) or write a plan file to `.github/` / comment on the issue **before** writing code. A plan should include: context (why), scope (what), files to touch, risk/trade-offs, and verification approach. Mirror the style of existing plans under `.claude/plans/` if available, or follow [docs/sdlc.md](docs/sdlc.md)'s "Design" step.

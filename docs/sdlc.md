@@ -113,6 +113,8 @@ Strategi pengujian berlapis (test pyramid):
 
 **Persona-based smoke test** — kunci QA BeeScout. Lihat section "QA Process" di bawah.
 
+**Bug fix diawali test yang gagal**: tulis test yang mereproduksi bug, pastikan gagal, baru perbaiki. Frontend belum punya unit test runner, jadi bug yang hanya di UI cukup ditulis langkah reproduksinya dan dijalankan sebelum dan sesudah perbaikan.
+
 Lihat detail tooling di [docs/ci_cd.md](ci_cd.md).
 
 **Output**: Bukti pengujian (screenshot, output terminal, log).
@@ -123,6 +125,7 @@ Lihat detail tooling di [docs/ci_cd.md](ci_cd.md).
 - [ ] Bukti manual test tersimpan (screenshot/video/output)
 - [ ] Edge case sudah dicek (input kosong, panjang ekstrem, network error)
 - [ ] Tidak ada console error / warning baru di browser dev tools
+- [ ] Author sudah me-review diff sendiri (`git diff main...HEAD`): correctness, keterbacaan, pola yang ada, security, performa
 
 ### Tahap 5 — REVIEW (Tinjauan)
 
@@ -202,7 +205,7 @@ Ini diferensiator BeeScout dari proyek OSS biasa. Sebelum merge, reviewer **meme
    - Pak Bambang → akun `root`
    - Bu Retno → akun `admin`
    - Mas Dimas → akun `developer`
-   - Mbak Indah → akun `user`
+   - Mbak Indah → akun `business_user`
 4. Jalankan skenario dari sudut pandang persona itu
 5. Catat friction baru — bila ada, comment di PR sebelum approve
 

@@ -13,11 +13,11 @@ Hapus section yang tidak relevan untuk perubahan Anda.
 
 <!-- Hubungkan ke issue terkait, atau jelaskan masalah/kebutuhan yang mendorong perubahan ini.
      Sebutkan persona pengguna yang terdampak: Pak Bambang (root), Bu Retno (admin),
-     Mas Dimas (developer), atau Mbak Indah (user). Lihat docs/personas.md.
+     Mas Dimas (developer), atau Mbak Indah (business_user). Lihat docs/personas.md.
 -->
 
 - Closes #...
-- Persona terdampak: <!-- mis. "Bu Retno (admin)" atau "Mbak Indah (user)" -->
+- Persona terdampak: <!-- mis. "Bu Retno (admin)" atau "Mbak Indah (business_user)" -->
 
 ## Jenis Perubahan
 
