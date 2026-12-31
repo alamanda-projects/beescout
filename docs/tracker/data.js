@@ -1,7 +1,7 @@
 // Sumber data tracker. Isinya harus JSON valid setelah "=". Panduan: README.md di folder ini.
 window.TRACKER = {
   "project": "BeeScout",
-  "updated": "2026-12-31 14:32",
+  "updated": "2026-12-31 14:38",
   "goal": "Menutup semua temuan QA 31 Desember 2026, lalu membuktikannya dengan QA ulang sebelum rilis pertama.",
   "baseline": {
     "commit": "90efb40",
@@ -9,7 +9,7 @@ window.TRACKER = {
     "passed": 33,
     "failed": 50
   },
-  "next": "Tinjau PR #190, #192, #191 sesuai urutan milestone. M4 dan M5 sedang dikerjakan.",
+  "next": "Tinjau PR #190, #192, #191, #194, #193, #196, #195. M5b dan M8 sedang dikerjakan, lalu QA ulang.",
   "milestones": [
     {
       "id": "M0",
@@ -207,13 +207,13 @@ window.TRACKER = {
       "id": "T06",
       "milestone": "M4",
       "title": "Pengerasan unggah YAML",
-      "status": "dikerjakan",
+      "status": "review",
       "priority": "P1",
       "refs": [
         "https://github.com/alamanda-projects/beescout/security/advisories/GHSA-r97x-w4gx-2x86"
       ],
       "branch": "fix/185-yaml-import",
-      "pr": null,
+      "pr": 194,
       "depends": [],
       "private": true,
       "plan": [
@@ -223,19 +223,19 @@ window.TRACKER = {
         "Kriteria di advisory terpenuhi"
       ],
       "notes": "Satu PR dengan T07.",
-      "updated": "2026-12-31 14:32"
+      "updated": "2026-12-31 14:38"
     },
     {
       "id": "T07",
       "milestone": "M4",
       "title": "Struktur YAML salah menghasilkan 500 atau kontrak rusak",
-      "status": "dikerjakan",
+      "status": "review",
       "priority": "P1",
       "refs": [
         185
       ],
       "branch": "fix/185-yaml-import",
-      "pr": null,
+      "pr": 194,
       "depends": [],
       "private": false,
       "plan": [
@@ -248,7 +248,7 @@ window.TRACKER = {
         "/datacontract/filter tetap 200 walau ada satu dokumen rusak"
       ],
       "notes": "",
-      "updated": "2026-12-31 14:32"
+      "updated": "2026-12-31 14:38"
     },
     {
       "id": "T08",
@@ -274,7 +274,7 @@ window.TRACKER = {
         "Kontrak lama tetap bisa dibaca"
       ],
       "notes": "Ikuti keputusan D1 dan D2.",
-      "updated": "2026-12-31 14:32"
+      "updated": "2026-12-31 14:37"
     },
     {
       "id": "T09",
@@ -329,13 +329,13 @@ window.TRACKER = {
       "id": "T11",
       "milestone": "M6",
       "title": "Klik ganda membuat dua SA key",
-      "status": "dikerjakan",
+      "status": "review",
       "priority": "P1",
       "refs": [
         177
       ],
       "branch": "fix/176-177-182-api-contracts",
-      "pr": null,
+      "pr": 196,
       "depends": [],
       "private": false,
       "plan": [
@@ -347,19 +347,19 @@ window.TRACKER = {
         "Private key tidak tertimpa"
       ],
       "notes": "",
-      "updated": "2026-12-31 14:32"
+      "updated": "2026-12-31 14:38"
     },
     {
       "id": "T12",
       "milestone": "M6",
       "title": "SA key kedaluwarsa tampil Aktif",
-      "status": "dikerjakan",
+      "status": "review",
       "priority": "P1",
       "refs": [
         176
       ],
       "branch": "fix/176-177-182-api-contracts",
-      "pr": null,
+      "pr": 196,
       "depends": [],
       "private": false,
       "plan": [
@@ -370,19 +370,19 @@ window.TRACKER = {
         "Status benar di zona WIB"
       ],
       "notes": "",
-      "updated": "2026-12-31 14:32"
+      "updated": "2026-12-31 14:38"
     },
     {
       "id": "T13",
       "milestone": "M6",
       "title": "Pembuatan SA key memakai POST",
-      "status": "dikerjakan",
+      "status": "review",
       "priority": "P2",
       "refs": [
         182
       ],
       "branch": "fix/176-177-182-api-contracts",
-      "pr": null,
+      "pr": 196,
       "depends": [],
       "private": false,
       "plan": [
@@ -393,19 +393,19 @@ window.TRACKER = {
         "POST membuat key, GET dijawab 405"
       ],
       "notes": "Ikuti keputusan D3.",
-      "updated": "2026-12-31 14:32"
+      "updated": "2026-12-31 14:38"
     },
     {
       "id": "T14",
       "milestone": "M7",
       "title": "UI menawarkan aksi yang ditolak dan pesan keliru",
-      "status": "dikerjakan",
+      "status": "review",
       "priority": "P2",
       "refs": [
         188
       ],
       "branch": "fix/188-ui-clarity",
-      "pr": null,
+      "pr": 195,
       "depends": [],
       "private": false,
       "plan": [
@@ -417,7 +417,7 @@ window.TRACKER = {
         "Tidak ada tombol yang pasti berujung 403"
       ],
       "notes": "",
-      "updated": "2026-12-31 14:32"
+      "updated": "2026-12-31 14:38"
     },
     {
       "id": "T15",
@@ -443,7 +443,7 @@ window.TRACKER = {
         "Kedua frontend tetap build"
       ],
       "notes": "Wajib sebelum rilis.",
-      "updated": "2026-12-31 14:32"
+      "updated": "2026-12-31 14:38"
     },
     {
       "id": "T16",
@@ -485,10 +485,10 @@ window.TRACKER = {
       "id": "T17",
       "milestone": "M8",
       "title": "regen-postman tidak boleh menyentuh container database",
-      "status": "siap",
+      "status": "dikerjakan",
       "priority": "P1",
       "refs": [],
-      "branch": "",
+      "branch": "chore/179-dependencies",
       "pr": null,
       "depends": [],
       "private": false,
@@ -499,7 +499,7 @@ window.TRACKER = {
         "Container db dan volumenya tidak berubah setelah make regen-postman saat stack dev menyala"
       ],
       "notes": "Tanpa --no-deps, compose membuat ulang db dengan volume production lokal.",
-      "updated": "2026-12-31"
+      "updated": "2026-12-31 14:38"
     }
   ],
   "decisions": [
@@ -557,6 +557,11 @@ window.TRACKER = {
       "date": "2026-12-31",
       "who": "Claude + opencode (DeepSeek V4.1 Flash)",
       "text": "Tambah T17. Tinjauan M5a menemukan tiga koreksi, dikembalikan ke opencode."
+    },
+    {
+      "date": "2026-12-31 14:38",
+      "who": "Claude + opencode (DeepSeek V4.1 Flash)",
+      "text": "M4, M6, M7 terverifikasi di stack dev dan PR-nya terbuka."
     }
   ]
 };
