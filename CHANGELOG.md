@@ -29,6 +29,8 @@ Kami mengikuti standar [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **QualityRulesEditor di user panel** (#25): Mode switch biz/eng kini aktif untuk semua user panel — `developer` default eng, `user` default biz, keduanya bisa switch. Sebelumnya locked ke biz mode.
 - **Stakeholder role label di user panel** (#25, #19): Kolom Peran di halaman detail kontrak user panel kini menampilkan label cantik ("Data Owner") bukan value mentah (`owner`).
 - **Constants di user panel** (#19): `CONTRACT_TYPES`, `CONSUMPTION_MODES`, `RETENTION_UNITS`, `QUALITY_DIMENSIONS` dipindah dari hardcoded inline ke export `frontend-user/src/types/contract.ts` agar sinkron dengan admin panel.
+- **Status akun & hak akses langsung berlaku tanpa login ulang**: perubahan peran, domain, atau penonaktifan akun kini dibaca ulang dari basis data pada setiap permintaan. Sesi lama milik akun yang dinonaktifkan atau dihapus langsung ditolak, dan hak SA Key mengikuti peran pembuatnya saat ini.
+- **Form login menampilkan pesan validasi dengan benar** (admin & user panel): respons validasi 422 dari server kini ditampilkan sebagai pesan yang terbaca, bukan error tampilan.
 
 ### Removed
 - **Seed data legacy**: `mongo init/data-contract.js` dan `init/user.js` jadi no-op. Setup awal dilakukan via web setup page, bukan pre-seeded di volume MongoDB.
@@ -39,6 +41,10 @@ Kami mengikuti standar [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Duplikat kontrak** (#12): Unique index MongoDB pada `contract_number` ditambahkan saat startup. Backend mengembalikan HTTP 409 jika contract number sudah digunakan — pre-check via `find_one` + `DuplicateKeyError` catch.
 - **Redirect & feedback pasca simpan** (#13): Setelah kontrak berhasil disimpan, aplikasi menampilkan `toast.success` dan langsung redirect ke halaman detail kontrak yang baru dibuat.
 - **Script deduplifikasi data lama** (`repository/scripts/dedupe_contracts.py`): Tersedia untuk membersihkan data duplikat yang terlanjur masuk sebelum unique index diterapkan.
+
+### Security
+- **Login dan sesi lebih ketat**: semua kegagalan kredensial kini dijawab dengan satu pesan seragam sehingga tidak membocorkan apakah username ada atau nonaktif, dan input login yang tidak lazim ditolak dengan aman tanpa error server.
+- **SA Key mengikuti status pembuatnya**: SA Key berhenti berlaku begitu pembuatnya dinonaktifkan atau dihapus. Sebelum menonaktifkan pembuat key, rotasi atau cabut key lama lebih dulu agar integrasi otomatis tidak terputus.
 
 ---
 

@@ -36,9 +36,10 @@ export default function LoginPage() {
       router.push('/')
       router.refresh()
     } catch (err: unknown) {
-      const msg =
-        (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail ||
-        'Login gagal. Periksa username dan password Anda.'
+      const detail = (err as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail
+      let msg = 'Login gagal. Periksa username dan password Anda.'
+      if (typeof detail === 'string') msg = detail
+      else if (Array.isArray(detail)) msg = detail.map((e: any) => e.msg || JSON.stringify(e)).join('; ')
       toast.error(msg)
     } finally {
       setIsLoading(false)
