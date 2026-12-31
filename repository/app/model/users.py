@@ -45,3 +45,8 @@ class LoginRequest(BaseModel):
 class SakeyLoginRequest(BaseModel):
     client_id: StrictStr = Field(..., min_length=1, max_length=128)
     private_key: StrictStr = Field(..., min_length=1, max_length=4096)
+
+
+# Payload verifikasi token user untuk aplikasi luar (#146).
+class TokenVerifyRequest(BaseModel):
+    token: StrictStr = Field(..., min_length=1, max_length=8192)

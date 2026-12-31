@@ -191,6 +191,9 @@ SA_SCOPES = {
         ("GET", "/contracts"),
         ("GET", "/contracts/{contract_id:path}"),
     },
+    "users:verify": {
+        ("POST", "/token/verify"),
+    },
 }
 SA_ALWAYS_ALLOWED = {("GET", "/sakey/verify"), ("GET", "/sakey/me")}
 

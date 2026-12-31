@@ -19,6 +19,7 @@ from typing import Dict, List, Literal, Optional, get_args
 from app.model.users import (
     LoginRequest,
     SakeyLoginRequest,
+    TokenVerifyRequest,
     UserCreate,
     SetupRequest,
 )
@@ -47,6 +48,8 @@ from app.core.generator import (
     create_jwt_token_sakey,
     create_private_key,
     tkn_exp,
+    tkn_alg,
+    tkn_secret,
     sa_alg,
     sa_exp,
     sa_secret,
@@ -314,6 +317,21 @@ async def require_admin(current_user: dict = Depends(token_verification)):
 
 async def require_any(current_user: dict = Depends(token_verification)):
     await access_verification(current_user["lvl"], current_user["sts"], grplvlall)
+    return current_user
+
+
+async def require_users_verify(current_user: dict = Depends(token_verification)):
+    """Hanya SA Key yang scope-nya eksplisit memuat `users:verify` (#146)."""
+    scopes = current_user.get("scopes")
+    if (
+        current_user.get("typ") != "sa"
+        or not isinstance(scopes, list)
+        or "users:verify" not in scopes
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail="Hanya SA Key ber-scope users:verify yang diizinkan.",
+        )
     return current_user
 
 
@@ -2601,6 +2619,54 @@ async def get_contract_detail(
                 "tidak dapat dikonversi ke ODCS."
             ),
         )
+
+
+@app.post("/token/verify", tags=["integration"])
+async def verify_user_token(
+    payload: TokenVerifyRequest,
+    current_user: dict = Depends(require_users_verify),
+):
+    """Verifikasi token user untuk aplikasi luar (#146).
+
+    Hanya token yang ditandatangani secret & algoritma token user yang sah.
+    Semua kegagalan dijawab `{"active": false}` tanpa rincian sebab.
+    """
+    token = payload.token
+    if token.startswith("Bearer "):
+        token = token[len("Bearer "):]
+    headers = {"Cache-Control": "no-store"}
+    inactive = JSONResponse(content={"active": False}, headers=headers)
+
+    try:
+        decoded = jwt.decode(
+            token,
+            tkn_secret,
+            algorithms=[tkn_alg],
+            options={"require": ["exp"]},
+        )
+    except jwt.PyJWTError:
+        return inactive
+    if decoded.get("typ") != "user":
+        return inactive
+    username = decoded.get("usr")
+    if not isinstance(username, str) or not username:
+        return inactive
+
+    user = await find_active_user(username)
+    if not user:
+        return inactive
+
+    body = {
+        "active": True,
+        "username": user.get("username"),
+        "name": user.get("name"),
+        "role": user.get("group_access"),
+        "domain": user.get("data_domain"),
+    }
+    email = user.get("email")
+    if isinstance(email, str) and email.strip():
+        body["email"] = email
+    return JSONResponse(content=body, headers=headers)
 
 
 @app.get("/converters", tags=["contracts"])
