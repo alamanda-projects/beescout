@@ -490,7 +490,11 @@ async def test_M2_P3_detail_id_with_slash_and_broken_doc_422(client):
 
     broken_res = await ac.get("/contracts/CN-RUSAK", headers=headers)
     assert broken_res.status_code == 422, broken_res.text
-    assert broken_res.json()["detail"]
+    detail = broken_res.json()["detail"]
+    assert detail
+    assert "bukan-dict" not in detail
+    assert "attribute" not in detail
+    assert "object" not in detail
 
 
 @pytest.mark.asyncio
@@ -503,6 +507,8 @@ async def test_M2_P4_contract_without_readable_updated_at_always_included(client
         _contract("CN-EMPTY", updated_at=""),
         _contract("CN-ANGKA", updated_at=12345),
         _contract("CN-RUSAK", updated_at="bukan-waktu"),
+        _contract("CN-MIN", updated_at="0001-01-01T00:00:00+14:00"),
+        _contract("CN-MAKS", updated_at="9999-12-31T23:59:59-14:00"),
         _contract("CN-LAMA", updated_at="2020-01-01T00:00:00.000Z"),
     ]
     _wire(mocks, users, contracts)
@@ -513,8 +519,10 @@ async def test_M2_P4_contract_without_readable_updated_at_always_included(client
     )
     assert res.status_code == 200, res.text
     body = res.json()
-    assert _ids(body) == ["CN-ANGKA", "CN-EMPTY", "CN-NONE", "CN-RUSAK"]
-    assert body["total"] == 4
+    assert _ids(body) == [
+        "CN-ANGKA", "CN-EMPTY", "CN-MAKS", "CN-MIN", "CN-NONE", "CN-RUSAK",
+    ]
+    assert body["total"] == 6
 
     none_item = next(i for i in body["items"] if i["id"] == "CN-NONE")
     assert none_item["updatedAt"] is None
@@ -611,6 +619,8 @@ async def test_M2_N1_empty_team_has_no_stakeholder_access(client):
     "query,param",
     [
         ("updatedSince=kemarin", "updatedSince"),
+        ("updatedSince=0001-01-01T00:00:00%2B14:00", "updatedSince"),
+        ("updatedSince=9999-12-31T23:59:59-14:00", "updatedSince"),
         ("limit=0", "limit"),
         ("limit=100000", "limit"),
         ("page=-1", "page"),
@@ -818,6 +828,29 @@ async def test_M2_L3_odcs_dict_split_keeps_yaml_output_identical():
     )
     assert rendered == expected
     assert yaml.safe_load(rendered[len(expected_header):]) == as_dict
+
+
+def test_M2_N2_parse_utc_rejects_out_of_range_offsets():
+    from app.core.timestamps import parse_utc
+
+    assert parse_utc("0001-01-01T00:00:00+14:00") is None
+    assert parse_utc("9999-12-31T23:59:59-14:00") is None
+
+    # Nilai yang masih masuk akal tetap terbaca.
+    assert parse_utc("2026-06-01T12:00:00Z") == datetime(2026, 6, 1, 12, 0, 0)
+    assert parse_utc("2026-06-01T19:00:00+07:00") == datetime(2026, 6, 1, 12, 0, 0)
+    assert parse_utc("0001-01-01T00:00:00+00:00") == datetime(1, 1, 1)
+    assert parse_utc("9999-12-31T23:59:59+00:00") == datetime(9999, 12, 31, 23, 59, 59)
+    assert parse_utc("0001-01-01T00:00:00-14:00") == datetime(1, 1, 1, 14, 0, 0)
+    assert parse_utc("9999-12-31T23:59:59+14:00") == datetime(9999, 12, 31, 9, 59, 59)
+
+
+def test_M2_N2_format_utc_always_four_digit_year():
+    from app.core.timestamps import format_utc
+
+    assert format_utc(datetime(1, 1, 1, 0, 0, 0)) == "0001-01-01T00:00:00.000Z"
+    assert format_utc(datetime(99, 12, 31, 1, 2, 3, 456789)) == "0099-12-31T01:02:03.456Z"
+    assert format_utc(datetime(2026, 6, 1, 12, 0, 0, 999999)) == "2026-06-01T12:00:00.999Z"
 
 
 def test_M2_L4_sa_scopes_register_exact_route_templates():

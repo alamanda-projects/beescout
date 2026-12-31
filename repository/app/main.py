@@ -2593,10 +2593,13 @@ async def get_contract_detail(
     doc.pop("pending_changes", None)
     try:
         return beescout_to_odcs_dict(doc)
-    except Exception as exc:
+    except Exception:
         raise HTTPException(
             status_code=422,
-            detail=f"Kontrak tidak dapat dikonversi ke ODCS: {exc}",
+            detail=(
+                "Kontrak tidak dapat ditampilkan karena datanya rusak atau "
+                "tidak dapat dikonversi ke ODCS."
+            ),
         )
 
 

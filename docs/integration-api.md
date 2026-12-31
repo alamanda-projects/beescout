@@ -175,6 +175,7 @@ curl -s -b sesi-sa.txt \
 | `403` | Peran tidak berhak, atau endpoint di luar scope key |
 | `404` | Kontrak tidak ada atau tidak terlihat oleh Anda |
 | `422` | Parameter tidak sah, atau dokumen tidak bisa dikonversi ke ODCS |
+| `429` | Terlalu banyak permintaan — tunggu lalu coba lagi |
 
 ## 4. Scope dan hak terlihat
 
@@ -202,31 +203,44 @@ Untuk integrasi yang hanya boleh melihat sebagian data, buat key dari akun
 
 ## 5. Pola sinkron dengan `updatedSince`
 
-`GET /api/contracts` cocok untuk sinkron bertahap. Pola yang disarankan:
+`GET /api/contracts` cocok untuk sinkron bertahap. Simpan satu nilai keadaan
+di aplikasi Anda, sebut saja `TERAKHIR` — nilai `MULAI` dari sinkron yang
+terakhir **berhasil**.
 
-1. Catat waktu **sebelum** sinkron dimulai — sebut saja `T`. Gunakan format
-   ISO-8601 UTC, mis. `2026-01-01T08:00:00Z`.
-2. Ambil semua halaman dengan `updatedSince=T`:
+1. Sinkron pertama: panggil daftar **tanpa** `updatedSince`, ambil semua
+   halaman, lalu proses semua item.
+2. Sinkron berikutnya:
+   1. Catat `MULAI` = waktu sekarang (sebelum permintaan pertama), dalam
+      format ISO-8601 UTC, mis. `2026-01-01T08:00:00Z`.
+   2. Ambil semua halaman dengan `updatedSince=TERAKHIR` (nilai `MULAI` dari
+      sinkron sukses sebelumnya; kosong pada sinkron pertama):
 
 ```bash
 curl -s -b sesi-sa.txt \
   "https://admin.example.com/api/contracts?updatedSince=2026-01-01T08%3A00%3A00Z&page=1&limit=200"
 ```
 
-3. Untuk setiap item di `items`, buka detail `GET /api/contracts/{id}` lalu
-   simpan/perbarui salinan Anda.
-4. Simpan `T` sebagai waktu sinkron terakhir **hanya setelah seluruh halaman
-   selesai diproses**. Pada sinkron berikutnya, pakai `T` baru yang diambil
-   sebelum permintaan pertama.
+   3. Untuk setiap item di `items`, buka detail `GET /api/contracts/{id}`
+      lalu simpan/perbarui salinan Anda.
+   4. Setelah **seluruh halaman selesai diproses**, baru simpan
+      `TERAKHIR = MULAI`.
+
+Bila sinkron gagal di tengah jalan (permintaan error atau pemrosesan
+terhenti), `TERAKHIR` tidak berubah — ulangi dari nilai sebelumnya.
 
 Yang perlu diketahui:
 
-- `updatedSince` memilih kontrak dengan `updated_at >= T`. Nilai yang tepat
-  sama dengan `T` ikut muncul.
+- `updatedSince` memilih kontrak dengan `updated_at >= TERAKHIR`. Nilai yang
+  tepat sama dengan `TERAKHIR` ikut muncul.
 - **Kontrak bisa muncul lagi.** Kontrak yang sudah Anda proses pada putaran
   sebelumnya dapat muncul kembali karena diubah lagi; tulis ulang salinan
   Anda secara idempoten (berdasarkan `id`) dan jangan menganggap item adalah
   data baru.
+- **Daftar bisa bergeser antarhalaman.** Bila daftar berubah saat halaman
+  sedang dibuka, kontrak bisa bergeser antarhalaman (terlewat atau ganda
+  dalam satu putaran); perubahan itu terambil pada sinkron berikutnya.
+  Karena `TERAKHIR` dimajukan ke `MULAI` (diambil sebelum halaman pertama),
+  bukan ke waktu setelah halaman terakhir.
 - **Kontrak yang dihapus tidak dikabarkan.** API baca ini tidak punya
   peristiwa hapus; untuk mendeteksi penghapusan, bandingkan daftar `id` hasil
   sinkron penuh (tanpa `updatedSince`) secara berkala dengan salinan Anda.
@@ -236,10 +250,15 @@ Yang perlu diketahui:
   `updatedAt: null` wajar muncul setiap kali; proses ulang secara idempoten.
 - Jangan memakai waktu lokal mesin Anda tanpa zona waktu. Tanpa zona, server
   membacanya sebagai UTC; kirim akhiran `Z` atau offset seperti `+07:00`
-  supaya tidak ambigu.
-- Bila ada halaman yang gagal di tengah jalan, jangan majukan `T` — ulangi
-  dari `T` sebelumnya. Item yang sudah terproses akan muncul lagi dan aman
-  ditulis ulang.
+  supaya tidak ambigu. Bila memakai offset, tanda `+` harus ditulis `%2B` di
+  URL (lebih mudah pakai akhiran `Z`).
+- Nomor kontrak yang mengandung `?`, `#`, `%`, atau spasi harus di-encode
+  saat dipakai di path detail, mis. `CN%3F1`, `CN%231`, `CN%251`, `CN%20A`.
+  Garis miring `/` boleh ditulis apa adanya.
+- Bila ada halaman yang gagal di tengah jalan, jangan majukan `TERAKHIR` —
+  ulangi dari `TERAKHIR` sebelumnya. Item yang sudah terproses akan muncul
+  lagi dan aman ditulis ulang.
+- `429` berarti terlalu banyak permintaan; tunggu lalu coba lagi.
 
 ## 6. Contoh alur lengkap (curl)
 
