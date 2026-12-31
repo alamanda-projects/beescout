@@ -1,6 +1,7 @@
 'use client'
 
 import { useParams, useRouter } from 'next/navigation'
+import { contractNumberFromParam, contractPath } from '@/lib/contract-url'
 import { useQuery } from '@tanstack/react-query'
 import { getContractByNumber, exportContractOdcs } from '@/lib/api/contracts'
 import { getMe } from '@/lib/api/auth'
@@ -69,7 +70,8 @@ function InfoRow({ label, value }: { label: string; value?: string | null }) {
 }
 
 export default function ContractDetailPage() {
-  const { cn } = useParams<{ cn: string }>()
+  const params = useParams<{ cn: string }>()
+  const cn = contractNumberFromParam(params.cn)
   const router = useRouter()
 
   const { data: user } = useQuery({ queryKey: ['me'], queryFn: getMe })
@@ -123,7 +125,7 @@ export default function ContractDetailPage() {
             <ImportYamlButton context="detail" contractNumber={cn} userRole={user?.group_access as any} />
             {canEditContract(user, contract) && (
               <Button asChild size="sm" variant="outline">
-                <Link href={`/contracts/${cn}/edit`}><Pencil size={14} className="mr-1.5" />Edit</Link>
+                <Link href={contractPath(cn, '/edit')}><Pencil size={14} className="mr-1.5" />Edit</Link>
               </Button>
             )}
           </div>

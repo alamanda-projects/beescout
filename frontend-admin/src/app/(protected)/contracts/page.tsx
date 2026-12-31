@@ -2,6 +2,7 @@
 
 import { useState, useMemo } from 'react'
 import Link from 'next/link'
+import { contractPath } from '@/lib/contract-url'
 import { useQuery } from '@tanstack/react-query'
 import { getAllContracts } from '@/lib/api/admin'
 import { getMe } from '@/lib/api/auth'
@@ -91,7 +92,7 @@ export default function AdminContractsPage() {
                   <TableRow key={c.contract_number}>
                     <TableCell>
                       <div className="flex items-center gap-2 flex-wrap">
-                        <Link href={`/contracts/${c.contract_number}`} className="font-medium hover:text-indigo-600 transition-colors">
+                        <Link href={contractPath(c.contract_number)} className="font-medium hover:text-indigo-600 transition-colors">
                           {c.metadata?.name ?? '-'}
                         </Link>
                         {c.approval_status === 'pending' && (
@@ -104,7 +105,7 @@ export default function AdminContractsPage() {
                     <TableCell><Badge variant={TYPE_VARIANTS[c.metadata?.type ?? ''] ?? 'secondary'} className="capitalize">{c.metadata?.type}</Badge></TableCell>
                     <TableCell className="text-sm text-muted-foreground">{c.metadata?.version ?? '-'}</TableCell>
                     <TableCell>
-                      <Link href={`/contracts/${c.contract_number}`}>
+                      <Link href={contractPath(c.contract_number)}>
                         <ArrowRight size={15} className="text-muted-foreground hover:text-indigo-600" />
                       </Link>
                     </TableCell>

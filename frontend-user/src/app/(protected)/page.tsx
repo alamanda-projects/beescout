@@ -2,6 +2,7 @@
 
 import { useQuery } from '@tanstack/react-query'
 import Link from 'next/link'
+import { contractPath } from '@/lib/contract-url'
 import { getMe } from '@/lib/api/auth'
 import { getContracts } from '@/lib/api/contracts'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -159,7 +160,7 @@ export default function DashboardPage() {
               {recentContracts.map((c) => (
                 <Link
                   key={c.contract_number}
-                  href={`/contracts/${c.contract_number}`}
+                  href={contractPath(c.contract_number)}
                   className="flex items-center justify-between p-3 rounded-lg hover:bg-slate-50 transition-colors group"
                 >
                   <div className="min-w-0">

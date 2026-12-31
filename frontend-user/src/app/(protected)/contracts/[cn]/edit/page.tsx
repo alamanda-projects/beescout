@@ -6,6 +6,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { requiredEmailField, requiredString, requiredInt, cronField, enumField } from '@/lib/zod-helpers'
 import { useParams, useRouter } from 'next/navigation'
+import { contractNumberFromParam, contractPath } from '@/lib/contract-url'
 import Link from 'next/link'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { getContractByNumber, updateContract, getUsersBasic } from '@/lib/api/contracts'
@@ -161,7 +162,8 @@ type FormData = z.infer<typeof schema>
 const SECTIONS = ['Informasi Dasar', 'SLA & Pemangku', 'Struktur Data', 'Koneksi (Port)']
 
 export default function EditContractPage() {
-  const { cn } = useParams<{ cn: string }>()
+  const params = useParams<{ cn: string }>()
+  const cn = contractNumberFromParam(params.cn)
   const router = useRouter()
   const queryClient = useQueryClient()
   const [activeSection, setActiveSection] = useState(0)
@@ -396,7 +398,7 @@ export default function EditContractPage() {
           ? 'Perubahan berhasil diajukan dan menunggu persetujuan'
           : 'Perubahan berhasil disimpan'
       )
-      router.push(`/contracts/${cn}`)
+      router.push(contractPath(cn))
     } catch (err: unknown) {
       const detail = (err as any)?.response?.data?.detail
       let msg = 'Gagal mengajukan perubahan.'
@@ -434,7 +436,7 @@ export default function EditContractPage() {
         <p className="font-medium text-slate-700">Anda tidak memiliki akses untuk mengedit kontrak ini</p>
         <p className="text-sm mt-1">Hanya admin, pembuat, atau pengelola kontrak yang dapat mengubahnya.</p>
         <Button asChild variant="outline" className="mt-4">
-          <Link href={`/contracts/${cn}`}>Kembali ke Detail Kontrak</Link>
+          <Link href={contractPath(cn)}>Kembali ke Detail Kontrak</Link>
         </Button>
       </div>
     )
