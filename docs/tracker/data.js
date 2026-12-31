@@ -137,12 +137,12 @@ window.TRACKER = {
       "id": "T03",
       "milestone": "M2",
       "title": "Halaman Users putih saat mencari",
-      "status": "siap",
+      "status": "dikerjakan",
       "priority": "P1",
       "refs": [
         183
       ],
-      "branch": "",
+      "branch": "fix/183-users-page",
       "pr": null,
       "depends": [],
       "private": false,
@@ -162,12 +162,12 @@ window.TRACKER = {
       "id": "T04",
       "milestone": "M2",
       "title": "Pengerasan daftar user",
-      "status": "siap",
+      "status": "dikerjakan",
       "priority": "P2",
       "refs": [
         "https://github.com/alamanda-projects/beescout/security/advisories/GHSA-jvhc-r84p-4jr2"
       ],
-      "branch": "",
+      "branch": "fix/183-users-page",
       "pr": null,
       "depends": [],
       "private": true,
@@ -184,12 +184,12 @@ window.TRACKER = {
       "id": "T05",
       "milestone": "M3",
       "title": "Pengerasan sesi di browser",
-      "status": "siap",
+      "status": "dikerjakan",
       "priority": "P0",
       "refs": [
         "https://github.com/alamanda-projects/beescout/security/advisories/GHSA-jfph-7v8p-w29h"
       ],
-      "branch": "",
+      "branch": "fix/browser-session-hardening",
       "pr": null,
       "depends": [],
       "private": true,
