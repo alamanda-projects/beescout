@@ -9,7 +9,7 @@ window.TRACKER = {
     "passed": 33,
     "failed": 50
   },
-  "next": "T01: tinjau hasil perbaikan akses dan login, lalu buka PR.",
+  "next": "Tinjau PR #190 (akses dan login), lalu lanjutkan M2 sampai M5.",
   "milestones": [
     {
       "id": "M0",
@@ -91,13 +91,13 @@ window.TRACKER = {
       "id": "T01",
       "milestone": "M1",
       "title": "Pengerasan akses akun dan SA key",
-      "status": "dikerjakan",
+      "status": "review",
       "priority": "P0",
       "refs": [
         "https://github.com/alamanda-projects/beescout/security/advisories/GHSA-3phx-cxqp-pfw6"
       ],
       "branch": "fix/access-login-hardening",
-      "pr": null,
+      "pr": 190,
       "depends": [],
       "private": true,
       "plan": [
@@ -114,13 +114,13 @@ window.TRACKER = {
       "id": "T02",
       "milestone": "M1",
       "title": "Pengerasan validasi login",
-      "status": "dikerjakan",
+      "status": "review",
       "priority": "P0",
       "refs": [
         "https://github.com/alamanda-projects/beescout/security/advisories/GHSA-3v4x-xr8q-96m5"
       ],
       "branch": "fix/access-login-hardening",
-      "pr": null,
+      "pr": 190,
       "depends": [],
       "private": true,
       "plan": [
@@ -207,12 +207,12 @@ window.TRACKER = {
       "id": "T06",
       "milestone": "M4",
       "title": "Pengerasan unggah YAML",
-      "status": "siap",
+      "status": "dikerjakan",
       "priority": "P1",
       "refs": [
         "https://github.com/alamanda-projects/beescout/security/advisories/GHSA-r97x-w4gx-2x86"
       ],
-      "branch": "",
+      "branch": "fix/185-yaml-import",
       "pr": null,
       "depends": [],
       "private": true,
@@ -229,12 +229,12 @@ window.TRACKER = {
       "id": "T07",
       "milestone": "M4",
       "title": "Struktur YAML salah menghasilkan 500 atau kontrak rusak",
-      "status": "siap",
+      "status": "dikerjakan",
       "priority": "P1",
       "refs": [
         185
       ],
-      "branch": "",
+      "branch": "fix/185-yaml-import",
       "pr": null,
       "depends": [],
       "private": false,
@@ -280,12 +280,12 @@ window.TRACKER = {
       "id": "T09",
       "milestone": "M5",
       "title": "Vote approval sembarang dan ganda",
-      "status": "siap",
+      "status": "dikerjakan",
       "priority": "P1",
       "refs": [
         186
       ],
-      "branch": "",
+      "branch": "fix/186-187-approval-catalog",
       "pr": null,
       "depends": [],
       "private": false,
@@ -306,12 +306,12 @@ window.TRACKER = {
       "id": "T10",
       "milestone": "M5",
       "title": "Kode rule katalog tidak divalidasi",
-      "status": "siap",
+      "status": "dikerjakan",
       "priority": "P2",
       "refs": [
         187
       ],
-      "branch": "",
+      "branch": "fix/186-187-approval-catalog",
       "pr": null,
       "depends": [],
       "private": false,
@@ -517,6 +517,11 @@ window.TRACKER = {
       "date": "2026-12-31",
       "who": "Claude + opencode (DeepSeek V4.1 Flash)",
       "text": "Maintainer menyetujui keputusan D1, D2, dan D3."
+    },
+    {
+      "date": "2026-12-31",
+      "who": "Claude + opencode (DeepSeek V4.1 Flash)",
+      "text": "M1 selesai ditulis dan diverifikasi, PR #190 terbuka."
     }
   ]
 };
