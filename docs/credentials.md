@@ -49,6 +49,8 @@ Identitas mesin untuk integrasi, dibuat oleh `developer`, `admin`, atau `root`.
 
 `private_key` hanya ditampilkan sekali, dan **bukan** token sesi — tukarkan lewat `/login/midware`.
 
+**Dari halaman Profil:** `developer`, `admin`, dan `root` bisa membuat SA Key sambil memilih aksesnya (hanya baca kontrak, hanya verifikasi user, keduanya, atau akses penuh; bawaan hanya baca kontrak), melihat kolom akses di daftar key, dan mencabut key dengan konfirmasi.
+
 **Scope** hanya mempersempit hak pembuatnya, tidak pernah menambah. Jangkauan kontrak tetap mengikuti role & tim pembuat.
 
 > ⚠️ **Scope membatasi endpoint, bukan data.** Key `contracts:read` buatan `admin`/`root` bisa melihat daftar (`GET /contracts`, `GET /datacontract/lists`) dan mengekspor **semua** kontrak. Untuk integrasi yang cukup dengan sebagian data, buat key dari akun `developer`: daftar dan detailnya hanya kontrak yang akun itu buat, kelola, atau kontrak timnya; export-nya hanya kontrak timnya.

@@ -41,3 +41,16 @@ export async function getSAKeys(): Promise<{ sakeys: SAKey[] }> {
   const res = await apiClient.get('/sakey/lists')
   return res.data
 }
+
+export async function createSAKey(scopes: string[]) {
+  const params = new URLSearchParams()
+  for (const scope of scopes) params.append('scope', scope)
+  const query = params.toString()
+  const res = await apiClient.post(`/sakey/create${query ? `?${query}` : ''}`)
+  return res.data
+}
+
+export async function revokeSAKey(clientId: string) {
+  const res = await apiClient.delete(`/sakey/${encodeURIComponent(clientId)}`)
+  return res.data
+}
