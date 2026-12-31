@@ -254,7 +254,7 @@ window.TRACKER = {
       "id": "T08",
       "milestone": "M5",
       "title": "Kontrak dengan nilai tidak valid tersimpan",
-      "status": "terblokir",
+      "status": "siap",
       "priority": "P1",
       "refs": [
         184
@@ -273,7 +273,7 @@ window.TRACKER = {
         "Semua contoh di #184 dijawab 422 di keempat jalur",
         "Kontrak lama tetap bisa dibaca"
       ],
-      "notes": "Menunggu keputusan D1 dan D2.",
+      "notes": "Ikuti keputusan D1 dan D2.",
       "updated": "2026-12-31"
     },
     {
@@ -376,7 +376,7 @@ window.TRACKER = {
       "id": "T13",
       "milestone": "M6",
       "title": "Pembuatan SA key memakai POST",
-      "status": "terblokir",
+      "status": "siap",
       "priority": "P2",
       "refs": [
         182
@@ -390,9 +390,9 @@ window.TRACKER = {
         "Regenerasi koleksi Postman"
       ],
       "acceptance": [
-        "POST membuat key, GET sesuai keputusan D3"
+        "POST membuat key, GET dijawab 405"
       ],
-      "notes": "Menunggu keputusan D3.",
+      "notes": "Ikuti keputusan D3.",
       "updated": "2026-12-31"
     },
     {
@@ -487,19 +487,19 @@ window.TRACKER = {
       "id": "D1",
       "question": "#184: berapa batas atas retensi?",
       "proposal": "100 tahun, atau setara dalam satuan lain.",
-      "answer": null
+      "answer": "Setuju: 100 tahun atau setara (maintainer, 2026-12-31)."
     },
     {
       "id": "D2",
       "question": "#184: bolehkah kontrak lama yang tidak valid disimpan ulang tanpa diperbaiki?",
       "proposal": "Tidak. Form menampilkan field yang harus diperbaiki.",
-      "answer": null
+      "answer": "Setuju: harus diperbaiki sebelum disimpan ulang (maintainer, 2026-12-31)."
     },
     {
       "id": "D3",
       "question": "#182: GET /sakey/create langsung dihapus atau dipertahankan satu rilis?",
       "proposal": "Langsung dihapus, karena belum ada rilis bertag.",
-      "answer": null
+      "answer": "Setuju: GET langsung dihapus (maintainer, 2026-12-31)."
     }
   ],
   "log": [
@@ -512,6 +512,11 @@ window.TRACKER = {
       "date": "2026-12-31",
       "who": "Claude + opencode (DeepSeek V4.1 Flash)",
       "text": "Perbaikan dimulai dari M1."
+    },
+    {
+      "date": "2026-12-31",
+      "who": "Claude + opencode (DeepSeek V4.1 Flash)",
+      "text": "Maintainer menyetujui keputusan D1, D2, dan D3."
     }
   ]
 };
