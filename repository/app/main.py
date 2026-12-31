@@ -6,6 +6,7 @@
 # # # =======================
 
 from fastapi import FastAPI, HTTPException, Depends, Request, Body, UploadFile, File, Query
+from fastapi.exceptions import RequestValidationError
 from pymongo.errors import DuplicateKeyError
 from fastapi.responses import JSONResponse, RedirectResponse, HTMLResponse, Response
 from fastapi.middleware.cors import CORSMiddleware
@@ -216,6 +217,28 @@ app = FastAPI(
 
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+
+
+@app.exception_handler(RequestValidationError)
+async def _request_validation_exception_handler(request: Request, exc: RequestValidationError):
+    # Jangan salin nilai input (bisa NaN/Infinity atau objek dalam) ke jawaban.
+    detail = [
+        {
+            "type": err.get("type"),
+            "loc": list(err.get("loc", [])),
+            "msg": err.get("msg"),
+        }
+        for err in exc.errors()
+    ]
+    return JSONResponse(status_code=422, content={"detail": detail})
+
+
+@app.exception_handler(RecursionError)
+async def _recursion_error_handler(request: Request, exc: RecursionError):
+    return JSONResponse(
+        status_code=400,
+        content={"detail": "Permintaan terlalu bertingkat untuk diproses."},
+    )
 
 app.add_middleware(
     CORSMiddleware,

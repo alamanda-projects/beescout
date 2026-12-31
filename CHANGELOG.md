@@ -56,6 +56,8 @@ Kami mengikuti standar [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Batas unggah YAML** (#185): Ukuran file maksimal 512 KB, dengan batas panjang teks, jumlah simpul, dan kedalaman struktur.
 - **Sesi di browser**: Data yang tersimpan sementara di browser dikosongkan setiap kali login dan logout.
 - **Login dan sesi lebih ketat**: semua kegagalan kredensial kini dijawab dengan satu pesan seragam sehingga tidak membocorkan apakah username ada atau nonaktif, dan input login yang tidak lazim ditolak dengan aman tanpa error server.
+- **Respons validasi API lebih ringkas**: detail 422 hanya memuat `type`, `loc`, dan `msg` tanpa menyalin nilai input; permintaan yang terlalu bertingkat dijawab 400 dengan pesan singkat.
+- **Form login menangani batas percobaan**: saat server menjawab 429, pengguna diminta menunggu satu menit; tombol kirim baru aktif setelah halaman siap di browser.
 - **SA Key mengikuti status pembuatnya**: SA Key berhenti berlaku begitu pembuatnya dinonaktifkan atau dihapus. Sebelum menonaktifkan pembuat key, rotasi atau cabut key lama lebih dulu agar integrasi otomatis tidak terputus.
 
 ---
