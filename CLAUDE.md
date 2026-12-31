@@ -9,6 +9,7 @@
 | Looking for... | Read this |
 |---|---|
 | What BeeScout does, stack, repo layout | [README.md](README.md) |
+| **Status pengembangan & apa yang dikerjakan berikutnya** | [docs/tracker/README.md](docs/tracker/README.md) |
 | Local setup & environment variables | [getting-started.md](getting-started.md), [.env.example](.env.example) |
 | Deploy ke production + checklist go-live | [docs/deploy-production.md](docs/deploy-production.md) |
 | Who BeeScout is built for (4 personas) | [docs/personas.md](docs/personas.md) |
@@ -31,6 +32,7 @@ The maintainer (single, [@haninp](https://github.com/haninp)) operates **brainst
 - **Language**: Maintainer writes in Bahasa Indonesia. Reply in the same language. User-facing UI strings are Indonesian (follow [docs/glossary.md](docs/glossary.md)); code identifiers, file names, commit subjects, and PR titles stay in English (conventional-commit style).
 - **PR is the unit of delivery** — every change goes through a PR, even one-line fixes. Maintainer reviews & merges from mobile (GitHub mobile app).
 - **Issues are the source of truth** for pending work — not chat history, not memory. If a non-trivial decision emerges mid-task, leave a comment on the relevant issue/PR before the chat moves on. Future agents (cloud or local) read issues, not transcripts.
+- **[`docs/tracker/data.js`](docs/tracker/data.js)** holds order, status and hand-off notes for work in progress. Read it before picking up work, and update it (then run `bash scripts/qa-tracker.sh`) in the same PR whenever a task changes status. Never put security details in it — this repo is public.
 - **`docs/sdlc.md`** is the canonical lifecycle. Skip steps only when the change is truly trivial (typo, comment fix).
 
 ### Definition of Done (before opening a PR)

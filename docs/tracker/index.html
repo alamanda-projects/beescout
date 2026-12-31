@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tracker BeeScout</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--ink:#17202e;--mute:#5b6677;--line:#dce1e8;--accent:#b45309;--rail:#e6eaf0;
+--backlog:#64748b;--siap:#2563eb;--dikerjakan:#b45309;--review:#7c3aed;--terblokir:#c02626;--selesai:#15803d}
+@media(prefers-color-scheme:dark){:root{--bg:#10151e;--card:#19212d;--ink:#e8ecf2;--mute:#9aa6b8;--line:#2c3747;--accent:#f5a524;--rail:#263142;
+--backlog:#94a3b8;--siap:#7aa7ff;--dikerjakan:#f5a524;--review:#b89cff;--terblokir:#ff8080;--selesai:#5fd08a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+.wrap{max-width:1360px;margin:0 auto;padding:24px 20px 64px}
+h1{font-size:24px;margin:0;letter-spacing:-.01em}h2{font-size:17px;margin:32px 0 12px}
+p{margin:0}.mute{color:var(--mute)}a{color:var(--siap)}
+header p{max-width:70ch;margin-top:4px}
+.next{margin-top:20px;padding:14px 16px;background:var(--card);border:1px solid var(--line);border-radius:10px}
+.next b{color:var(--accent)}
+.bar{display:flex;height:10px;border-radius:5px;overflow:hidden;background:var(--rail);margin-top:20px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:10px;font-size:14px}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;background:var(--c)}
+nav{display:flex;gap:4px;margin-top:28px;border-bottom:1px solid var(--line);overflow-x:auto}
+nav button{border:0;background:none;color:var(--mute);font:inherit;font-weight:600;padding:10px 14px;cursor:pointer;border-bottom:3px solid transparent;white-space:nowrap}
+nav button[aria-selected=true]{color:var(--ink);border-color:var(--accent)}
+button:focus-visible,a:focus-visible,select:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--siap);outline-offset:2px}
+section{padding-top:20px}[hidden]{display:none!important}
+.board{display:grid;grid-template-columns:repeat(6,minmax(210px,1fr));gap:12px;overflow-x:auto;padding-bottom:12px}
+.col{background:var(--rail);border-radius:10px;padding:10px;min-height:120px}
+.col h3{margin:2px 4px 10px;font-size:14px;display:flex;align-items:center}.col h3 span:last-child{margin-left:auto;color:var(--mute)}
+.card{display:block;width:100%;text-align:left;font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-bottom:8px;cursor:pointer}
+.card:hover{border-color:var(--c)}.card .t{font-weight:600;font-size:14px;line-height:1.35}
+.meta{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:13px;color:var(--mute);margin-top:6px}
+.p0{color:var(--terblokir);font-weight:700}
+.filter{margin-bottom:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+select{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:7px;padding:6px 10px}
+.map{overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:10px;max-height:78vh}
+.map svg{display:block}.map text{font:14px system-ui,-apple-system,"Segoe UI",sans-serif;fill:var(--ink)}
+.map .node{cursor:pointer}.map .node rect{fill:var(--bg);stroke:var(--c);stroke-width:1.5}
+.map .root rect{fill:var(--accent);stroke:none}.map .root text{fill:#fff;font-weight:700}
+@media(prefers-color-scheme:dark){.map .root text{fill:#17202e}}
+.map .ms text{font-weight:600}.map path{fill:none;stroke:var(--line);stroke-width:2}
+.map .node:hover rect{stroke-width:3}
+.ms-row{display:grid;grid-template-columns:44px minmax(0,1fr) 170px;gap:14px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
+.ms-row .id{font-weight:700;color:var(--accent)}.ms-row .bar{margin:0 0 4px}
+.dec,.log{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin-bottom:8px}
+dialog{border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);max-width:620px;width:calc(100% - 32px);padding:22px}
+dialog::backdrop{background:rgba(10,15,25,.55)}dialog h3{margin:0 32px 4px 0;font-size:18px}dialog h4{margin:16px 0 4px;font-size:14px}
+dialog ul{margin:0;padding-left:20px}.close{position:absolute;top:14px;right:14px;border:0;background:none;color:inherit;font-size:22px;line-height:1;cursor:pointer;padding:6px 10px}
+@media(max-width:640px){.ms-row{grid-template-columns:36px 1fr}.ms-row>div:last-child{grid-column:2}.board{grid-template-columns:repeat(6,78vw)}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header><h1>Tracker BeeScout</h1><p class="mute" id="goal"></p></header>
+<div class="next" id="next"></div>
+<div class="bar" id="bar"></div><div class="legend" id="legend"></div>
+<nav role="tablist" id="tabs">
+<button role="tab" data-v="ringkasan">Ringkasan</button><button role="tab" data-v="mindmap">Mindmap</button><button role="tab" data-v="kanban">Kanban</button><button role="tab" data-v="catatan">Catatan</button>
+</nav>
+<section id="v-ringkasan"><div id="miles"></div><h2>Keputusan yang ditunggu</h2><div id="decs"></div></section>
+<section id="v-mindmap" hidden><p class="mute" style="margin-bottom:12px">Klik milestone untuk membuka atau menutup cabangnya. Klik task untuk rinciannya.</p><div class="map" id="map"></div></section>
+<section id="v-kanban" hidden><div class="filter"><label for="fms">Milestone</label><select id="fms"><option value="">Semua</option></select><span class="mute">Status diubah lewat <code>data.js</code>, bukan di halaman ini.</span></div><div class="board" id="board"></div></section>
+<section id="v-catatan" hidden><div id="log"></div></section>
+</div>
+<dialog id="dlg" aria-labelledby="dt"><button class="close" aria-label="Tutup">×</button><div id="dbody"></div></dialog>
+<script src="data.js"></script>
+<script>
+const $=id=>document.getElementById(id),REPO='https://github.com/alamanda-projects/beescout/';
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const ST=[['backlog','Backlog'],['siap','Siap dikerjakan'],['dikerjakan','Sedang dikerjakan'],['review','Menunggu review'],['terblokir','Terblokir'],['selesai','Selesai']];
+const D=window.TRACKER;
+if(!D){$('goal').textContent='data.js tidak bisa dibaca. Jalankan: bash scripts/qa-tracker.sh'}else init();
+function init(){
+ const T=D.tasks,label=Object.fromEntries(ST),of=m=>T.filter(t=>t.milestone===m.id),done=a=>a.filter(t=>t.status==='selesai').length;
+ const seg=a=>ST.slice().reverse().map(([s])=>{const n=a.filter(t=>t.status===s).length;return n&&s!=='backlog'&&s!=='siap'?`<i style="flex:${n};background:var(--${s})"></i>`:n?`<i style="flex:${n}"></i>`:''}).join('');
+ $('goal').textContent=D.goal;
+ $('next').innerHTML=`<b>Berikutnya:</b> ${esc(D.next)}<div class="meta">Diperbarui ${esc(D.updated)}. QA awal: ${D.baseline.passed} dari ${D.baseline.scenarios} skenario lulus${D.retest?`. QA ulang: ${D.retest.passed} dari ${D.retest.scenarios} lulus`:''}.</div>`;
+ $('bar').innerHTML=seg(T);
+ $('legend').innerHTML=`<strong>${done(T)} dari ${T.length} task selesai</strong>`+ST.map(([s,l])=>`<span style="--c:var(--${s})"><i class="dot"></i>${l} ${T.filter(t=>t.status===s).length}</span>`).join('');
+ $('miles').innerHTML=D.milestones.map(m=>{const a=of(m);return `<div class="ms-row"><div class="id">${m.id}</div><div><strong>${esc(m.title)}</strong><p class="mute">${esc(m.goal)}</p></div><div><div class="bar">${seg(a)}</div><span class="mute">${done(a)} dari ${a.length} selesai</span></div></div>`}).join('');
+ $('decs').innerHTML=D.decisions.map(d=>`<div class="dec"><strong>${d.id}. ${esc(d.question)}</strong><p>${d.answer?`Keputusan: ${esc(d.answer)}`:`<span class="mute">Usulan: ${esc(d.proposal)}</span>`}</p></div>`).join('')||'<p class="mute">Tidak ada.</p>';
+ $('log').innerHTML=D.log.slice().reverse().map(l=>`<div class="log"><div class="meta" style="margin:0">${esc(l.date)} · ${esc(l.who)}</div><p>${esc(l.text)}</p></div>`).join('');
+ // kanban
+ $('fms').innerHTML+=D.milestones.map(m=>`<option value="${m.id}">${m.id} ${esc(m.title)}</option>`).join('');
+ const board=()=>{const f=$('fms').value;$('board').innerHTML=ST.map(([s,l])=>{const a=T.filter(t=>t.status===s&&(!f||t.milestone===f)).sort((x,y)=>x.priority.localeCompare(y.priority));
+  return `<div class="col" style="--c:var(--${s})"><h3><i class="dot"></i><span>${l}</span><span>${a.length}</span></h3>${a.map(t=>`<button class="card" data-t="${t.id}"><div class="t">${esc(t.title)}</div><div class="meta"><span class="${t.priority==='P0'?'p0':''}">${t.priority}</span><span>${t.id}</span><span>${t.milestone}</span>${t.pr?`<span>PR #${t.pr}</span>`:''}${t.private?'<span>Privat</span>':''}</div></button>`).join('')}</div>`}).join('')};
+ $('fms').onchange=board;board();
+ // mindmap
+ const shut=new Set();
+ const msColor=a=>{const s=a.map(t=>t.status);return a.length&&s.every(x=>x==='selesai')?'selesai':['dikerjakan','review','terblokir','siap'].find(x=>s.includes(x))||'backlog'};
+ const map=()=>{const H=42,X=[20,210,480],W=[130,210,440];let y=30,o='',c='';const ys=[];
+  for(const m of D.milestones){const a=of(m),open=!shut.has(m.id),k=open?a:[];const top=y;
+   k.forEach(t=>{t._y=y;y+=H});if(!k.length)y+=H;const my=(top+y-H)/2;ys.push(my);y+=10;
+   k.forEach(t=>{c+=curve(X[1]+W[1],my,X[2],t._y);o+=node(X[2],t._y,W[2],t.id+'  '+t.title,'task',`data-t="${t.id}"`,t.status)});
+   o+=node(X[1],my,W[1],`${m.id}  ${m.title}  ${done(a)}/${a.length}`,'ms',`data-m="${m.id}" aria-expanded="${open}"`,msColor(a))}
+  const ry=(ys[0]+ys[ys.length-1])/2;ys.forEach(v=>c+=curve(X[0]+W[0],ry,X[1],v));
+  o+=node(X[0],ry,W[0],D.project,'root','',"dikerjakan");
+  $('map').innerHTML=`<svg width="${X[2]+W[2]+20}" height="${y+10}" role="group" aria-label="Mindmap pengembangan">${c}${o}</svg>`};
+ const curve=(a,b,x,y)=>`<path d="M${a} ${b}C${(a+x)/2} ${b} ${(a+x)/2} ${y} ${x} ${y}"/>`;
+ const node=(x,y,w,s,cls,attr,st)=>{const max=Math.floor((w-24)/7.4),txt=s.length>max?s.slice(0,max-1)+'…':s;return `<g class="node ${cls}" ${attr} ${attr?'tabindex="0" role="button"':''} style="--c:var(--${st})"><title>${esc(s)}</title><rect x="${x}" y="${y-16}" width="${w}" height="32" rx="8"/><text x="${x+12}" y="${y+5}" xml:space="preserve">${esc(txt)}</text></g>`};
+ map();
+ // detail
+ const ref=r=>typeof r==='number'?`<a href="${REPO}issues/${r}">#${r}</a>`:`<a href="${esc(r)}">Advisory privat</a>`,ul=a=>`<ul>${a.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`;
+ const show=id=>{const t=T.find(x=>x.id===id);$('dbody').innerHTML=`<h3 id="dt">${esc(t.title)}</h3><div class="meta" style="--c:var(--${t.status})"><span><i class="dot"></i>${label[t.status]}</span><span>${t.id}</span><span>${t.priority}</span><span>${t.milestone}</span></div>
+ <h4>Rencana</h4>${ul(t.plan)}<h4>Selesai bila</h4>${ul(t.acceptance)}${t.notes?`<h4>Catatan</h4><p>${esc(t.notes)}</p>`:''}
+ <h4>Rujukan</h4><p>${[...t.refs.map(ref),t.pr?`<a href="${REPO}pull/${t.pr}">PR #${t.pr}</a>`:'',t.branch?`<code>${esc(t.branch)}</code>`:'',t.depends.length?'Menunggu '+t.depends.join(', '):''].filter(Boolean).join(' · ')||'Tidak ada'}</p>`;$('dlg').showModal()};
+ const act=e=>{const n=e.target.closest('[data-t],[data-m]');if(!n)return;if(n.dataset.t)return show(n.dataset.t);const m=n.dataset.m;shut.has(m)?shut.delete(m):shut.add(m);map();document.querySelector(`[data-m="${m}"]`).focus()};
+ document.addEventListener('click',act);$('map').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();act(e)}});
+ $('dlg').onclick=e=>{if(e.target===$('dlg')||e.target.closest('.close'))$('dlg').close()};
+ const tab=v=>{document.querySelectorAll('#tabs button').forEach(b=>{b.setAttribute('aria-selected',b.dataset.v===v);$('v-'+b.dataset.v).hidden=b.dataset.v!==v})};
+ $('tabs').onclick=e=>{const v=e.target.dataset.v;if(v){tab(v);history.replaceState(null,'','#'+v)}};
+ const h=location.hash.slice(1);tab(['ringkasan','mindmap','kanban','catatan'].includes(h)?h:'ringkasan');
+}
+</script>
+</body>
+</html>

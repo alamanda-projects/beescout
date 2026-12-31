@@ -136,6 +136,7 @@ BeeScout adalah proyek komunitas. Kontribusi diterima dari siapa saja — manusi
 
 | Tujuan | Pergi ke |
 |---|---|
+| Status pengembangan & cara melanjutkan (dashboard) | [docs/tracker/](docs/tracker/README.md) |
 | Alur lengkap issue → release (SDLC) | [docs/sdlc.md](docs/sdlc.md) |
 | Etika & jalur kontribusi lengkap | [CONTRIBUTING.md](CONTRIBUTING.md) |
 | Tata kelola proyek (siapa decide apa) | [GOVERNANCE.md](GOVERNANCE.md) |
