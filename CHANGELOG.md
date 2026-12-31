@@ -45,6 +45,7 @@ Kami mengikuti standar [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Vote persetujuan** (#186): Hanya `approved` dan `rejected` yang diterima. Vote yang tiba bersamaan menghasilkan satu keputusan saja, dan pengajuan tidak lagi macet karena vote lama yang tidak dikenal.
 - **Kode rule katalog** (#187): Hanya huruf, angka, garis bawah, dan tanda hubung, maksimal 64 karakter.
 - **Tombol Edit dan pesan simpan** (#188): Edit hanya tampil untuk yang berhak, dan pesan setelah simpan sesuai dengan yang terjadi. Kegagalan simpan tidak lagi dijawab 200.
+- **Nomor kontrak dengan tanda khusus** (#188): Kontrak yang nomornya berisi `/`, `?`, `#`, `%`, atau spasi kini bisa dibuka dan diedit dari layar.
 - **SA Key di halaman Profil** (#176, #177): Key yang lewat masa berlaku tampil Kedaluwarsa, dan klik ganda hanya membuat satu key.
 - **`make regen-postman`** tidak lagi membuat ulang container database saat stack dev menyala.
 - **Enter key auto-submit** (#11): Form wizard Data Contract (admin + user panel) kini memblokir Enter key agar tidak men-trigger submit sebelum waktunya. Textarea dikecualikan agar navigasi multi-baris tetap berjalan normal.
