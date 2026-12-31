@@ -7,6 +7,8 @@
 
 from fastapi import FastAPI, HTTPException, Depends, Request, Body, UploadFile, File, Query
 from pymongo.errors import DuplicateKeyError
+from pydantic import ValidationError
+from starlette.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, RedirectResponse, HTMLResponse, Response
 from fastapi.middleware.cors import CORSMiddleware
 from slowapi import Limiter, _rate_limit_exceeded_handler
@@ -37,7 +39,7 @@ from app.core.generator import (
     sa_exp,
     sa_secret,
 )
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, date
 from app.core.verificator import (
     user_verification,
     access_verification,
@@ -59,6 +61,11 @@ import jwt
 import logging
 import random
 import yaml
+
+try:
+    from yaml import CSafeLoader as _YamlSafeLoader
+except ImportError:  # pragma: no cover - fallback bila LibYAML tidak tersedia
+    from yaml import SafeLoader as _YamlSafeLoader
 
 logger = logging.getLogger("beescout")
 
@@ -1936,6 +1943,277 @@ async def delete_rule(code: str, user=Depends(require_admin)):
 # # # ======================= YAML Import & Validation
 # # # ======================= Bagian ini untuk validasi dan import file YAML
 
+YAML_MAX_BYTES = 512 * 1024
+YAML_MAX_NODES = 50_000
+YAML_MAX_TEXT_CHARS = 2_000_000
+YAML_MAX_DEPTH = 50
+YAML_INT_MIN = -(2 ** 63)
+YAML_INT_MAX = 2 ** 63 - 1
+
+
+class _YamlFileInvalid(Exception):
+    """YAML tidak dapat dibaca/diproses — bukan error server."""
+
+    def __init__(self, message: str, line: int | None = None):
+        super().__init__(message)
+        self.message = message
+        self.line = line
+
+
+class _YamlStructureInvalid(Exception):
+    """Struktur dokumen (setelah konversi) tidak sesuai bentuk kontrak."""
+
+    def __init__(self, errors: list[dict]):
+        super().__init__("struktur tidak valid")
+        self.errors = errors
+
+
+def _yaml_text_ok(value) -> bool:
+    """True hanya bila nilai berupa string tidak kosong."""
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _normalize_yaml_dates(value):
+    """Ubah tanggal YAML (date/datetime) menjadi string ISO secara rekursif.
+
+    Siklus sudah ditolak oleh `_validate_yaml_tree`, jadi semua kemunculan
+    alias ikut dinormalisasi (tanpa `seen`).
+    """
+    if isinstance(value, (datetime, date)):
+        return value.isoformat()
+    if isinstance(value, dict):
+        return {k: _normalize_yaml_dates(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_normalize_yaml_dates(v) for v in value]
+    return value
+
+
+def _validate_yaml_tree(data) -> None:
+    """Periksa batas & nilai hasil parsing YAML secara iteratif.
+
+    Termasuk pengulangan alias: jumlah simpul, total karakter teks, kedalaman
+    bersarang, jenis kunci, rentang bilangan bulat 64-bit, dan tipe nilai.
+    Melempar `_YamlFileInvalid` bila ada yang tidak dapat disimpan/diproses.
+    """
+    stack = [(data, 1)]
+    nodes = 0
+    chars = 0
+    while stack:
+        node, depth = stack.pop()
+        nodes += 1
+        if nodes > YAML_MAX_NODES:
+            raise _YamlFileInvalid(
+                "Dokumen YAML memakai alias berlebihan sehingga terlalu besar untuk diproses."
+            )
+        if isinstance(node, str):
+            chars += len(node)
+            if chars > YAML_MAX_TEXT_CHARS:
+                raise _YamlFileInvalid(
+                    "Total teks dalam dokumen YAML terlalu besar untuk diproses "
+                    f"(maksimal {YAML_MAX_TEXT_CHARS:,} karakter).".replace(",", ".")
+                )
+            continue
+        if node is None or isinstance(node, (bool, float)):
+            continue
+        if isinstance(node, int):
+            if node < YAML_INT_MIN or node > YAML_INT_MAX:
+                raise _YamlFileInvalid(
+                    "Dokumen YAML berisi bilangan bulat di luar rentang 64-bit bertanda."
+                )
+            continue
+        if isinstance(node, (datetime, date)):
+            continue
+        if isinstance(node, dict):
+            if depth > YAML_MAX_DEPTH:
+                raise _YamlFileInvalid(
+                    f"Struktur YAML terlalu dalam (maksimal {YAML_MAX_DEPTH} tingkat)."
+                )
+            for key, val in node.items():
+                if not isinstance(key, str):
+                    raise _YamlFileInvalid("Kunci mapping YAML harus berupa teks/string.")
+                if "\x00" in key:
+                    raise _YamlFileInvalid(
+                        "Kunci mapping YAML tidak boleh mengandung karakter NUL."
+                    )
+                stack.append((key, depth + 1))
+                stack.append((val, depth + 1))
+            continue
+        if isinstance(node, list):
+            if depth > YAML_MAX_DEPTH:
+                raise _YamlFileInvalid(
+                    f"Struktur YAML terlalu dalam (maksimal {YAML_MAX_DEPTH} tingkat)."
+                )
+            for item in node:
+                stack.append((item, depth + 1))
+            continue
+        raise _YamlFileInvalid(
+            "Dokumen YAML memuat tipe nilai yang tidak didukung."
+        )
+
+
+def _parse_yaml_content(content: bytes):
+    """Parse YAML di threadpool: loader aman, batas nilai, normalisasi tanggal."""
+    data = yaml.load(content, Loader=_YamlSafeLoader)
+    _validate_yaml_tree(data)
+    return _normalize_yaml_dates(data)
+
+
+async def _read_yaml_upload(file: UploadFile):
+    """Satu jalur baca file YAML untuk validate-yaml & import-yaml."""
+    content = await file.read(YAML_MAX_BYTES + 1)
+    if len(content) > YAML_MAX_BYTES:
+        raise HTTPException(
+            status_code=413,
+            detail="File YAML terlalu besar. Ukuran maksimal 512 KB.",
+        )
+    try:
+        return await run_in_threadpool(_parse_yaml_content, content)
+    except _YamlFileInvalid:
+        raise
+    except yaml.YAMLError as e:
+        mark = getattr(e, "problem_mark", None)
+        raise _YamlFileInvalid(str(e), line=mark.line + 1 if mark else None)
+    except (RecursionError, ValueError, UnicodeError) as e:
+        raise _YamlFileInvalid(str(e) or "Struktur YAML terlalu dalam atau tidak valid.")
+
+
+def _yaml_structure_errors(data) -> list[dict]:
+    """Periksa bentuk struktur sebelum validasi isi. Kembalikan daftar error."""
+    errors = []
+    if not isinstance(data, dict):
+        return [{"field": "root", "message": "File YAML harus berupa objek/mapping di level teratas."}]
+
+    if "metadata" in data:
+        meta = data["metadata"]
+        if not isinstance(meta, dict):
+            errors.append({"field": "metadata", "message": "Field 'metadata' harus berupa objek/mapping."})
+        else:
+            # null pada field opsional diperlakukan sama dengan tidak ada.
+            for field in ("description", "sla"):
+                if field in meta and meta[field] is not None and not isinstance(meta[field], dict):
+                    errors.append({
+                        "field": f"metadata.{field}",
+                        "message": f"Field 'metadata.{field}' harus berupa objek/mapping.",
+                    })
+            for field in ("stakeholders", "quality", "consumer"):
+                if field in meta and meta[field] is not None:
+                    val = meta[field]
+                    if not isinstance(val, list):
+                        errors.append({
+                            "field": f"metadata.{field}",
+                            "message": f"Field 'metadata.{field}' harus berupa daftar/list.",
+                        })
+                    else:
+                        for i, item in enumerate(val):
+                            if not isinstance(item, dict):
+                                errors.append({
+                                    "field": f"metadata.{field}[{i}]",
+                                    "message": f"Item metadata.{field}[{i}] harus berupa objek/mapping.",
+                                })
+
+    if "model" in data:
+        model = data["model"]
+        if not isinstance(model, list):
+            errors.append({"field": "model", "message": "Field 'model' harus berupa daftar/list."})
+        else:
+            for i, col in enumerate(model):
+                if not isinstance(col, dict):
+                    errors.append({
+                        "field": f"model[{i}]",
+                        "message": f"Item model[{i}] harus berupa objek/mapping.",
+                    })
+                    continue
+                if "quality" in col and col["quality"] is not None:
+                    quality = col["quality"]
+                    if not isinstance(quality, list):
+                        errors.append({
+                            "field": f"model[{i}].quality",
+                            "message": f"Field 'model[{i}].quality' harus berupa daftar/list.",
+                        })
+                    else:
+                        for j, item in enumerate(quality):
+                            if not isinstance(item, dict):
+                                errors.append({
+                                    "field": f"model[{i}].quality[{j}]",
+                                    "message": f"Item model[{i}].quality[{j}] harus berupa objek/mapping.",
+                                })
+                if "semantic" in col and col["semantic"] is not None and not isinstance(col["semantic"], dict):
+                    errors.append({
+                        "field": f"model[{i}].semantic",
+                        "message": f"Field 'model[{i}].semantic' harus berupa objek/mapping.",
+                    })
+
+    if "ports" in data and data["ports"] is not None:
+        ports = data["ports"]
+        if not isinstance(ports, list):
+            errors.append({"field": "ports", "message": "Field 'ports' harus berupa daftar/list."})
+        else:
+            for i, item in enumerate(ports):
+                if not isinstance(item, dict):
+                    errors.append({
+                        "field": f"ports[{i}]",
+                        "message": f"Item ports[{i}] harus berupa objek/mapping.",
+                    })
+
+    return errors
+
+
+def _yaml_convert(data: dict, format: str):
+    """Konversi format sumber ke BeeScout; kegagalan input rusak → error struktur."""
+    if format == "beescout":
+        return data, []
+    conv = converter_registry.get_converter(format)
+    if conv is None or not conv.can_import:
+        raise HTTPException(
+            status_code=400,
+            detail="Format tidak didukung. Format import tersedia: beescout, "
+                   + ", ".join(f for f in converter_registry.available_formats()
+                               if converter_registry.get_converter(f).can_import),
+        )
+    try:
+        data, warnings = conv.import_fn(data)
+    except HTTPException:
+        raise
+    except Exception:
+        raise _YamlStructureInvalid([{
+            "field": "format",
+            "message": f"File tidak valid untuk format '{format}': input tidak dapat dikonversi.",
+        }])
+    if not isinstance(data, dict):
+        raise _YamlStructureInvalid([{
+            "field": "root",
+            "message": "Hasil konversi format harus berupa objek/mapping.",
+        }])
+    return data, warnings
+
+
+def _pydantic_errors(exc: ValidationError) -> list[dict]:
+    """Format ValidationError Pydantic menjadi daftar {field, message} rapi."""
+    errors = []
+    for item in exc.errors():
+        parts = []
+        for loc in item.get("loc", ()):
+            if isinstance(loc, int):
+                parts.append(f"[{loc}]")
+            else:
+                parts.append(f".{loc}" if parts else str(loc))
+        errors.append({
+            "field": "".join(parts) or "root",
+            "message": item.get("msg", "Nilai tidak valid."),
+        })
+    return errors
+
+
+def _yaml_structure_response(errors: list[dict], warnings: list[dict]):
+    return {
+        "valid": False,
+        "layer": "yaml_structure",
+        "errors": errors,
+        "warnings": warnings,
+        "suggestions": [e["suggestion"] for e in errors if e.get("suggestion")],
+    }
+
+
 @app.get("/converters", tags=["contracts"])
 async def list_converters(user=Depends(require_any)):
     """Daftar converter format eksternal yang tersedia (#154).
@@ -1963,17 +2241,17 @@ async def validate_yaml_import(
     Warning konversi (field di-drop / default) digabung ke `warnings` response.
     `format=beescout` (default) = tanpa konversi.
     """
-    content = await file.read()
-
     # ── Layer 1: YAML syntax
     try:
-        data = yaml.safe_load(content)
-    except yaml.YAMLError as e:
+        data = await _read_yaml_upload(file)
+    except _YamlFileInvalid as e:
+        err = {"message": e.message}
+        if e.line is not None:
+            err["line"] = e.line
         return {
             "valid": False,
             "layer": "yaml_syntax",
-            "errors": [{"line": getattr(e, "problem_mark", None) and e.problem_mark.line + 1,
-                        "message": str(e)}],
+            "errors": [err],
             "suggestions": ["Periksa indentasi YAML — gunakan spasi, bukan tab.",
                             "Pastikan setiap key diikuti tanda titik dua dan spasi: 'key: value'"],
         }
@@ -1984,22 +2262,19 @@ async def validate_yaml_import(
                 "suggestions": []}
 
     # #100/#154: konversi <format> → BeeScout sebelum validasi. Sisanya jalur sama.
-    convert_warnings = []
-    if format != "beescout":
-        conv = converter_registry.get_converter(format)
-        if conv is None or not conv.can_import:
-            raise HTTPException(
-                status_code=400,
-                detail="Format tidak didukung. Format import tersedia: beescout, "
-                       + ", ".join(f for f in converter_registry.available_formats()
-                                   if converter_registry.get_converter(f).can_import),
-            )
-        data, convert_warnings = conv.import_fn(data)
+    try:
+        data, convert_warnings = _yaml_convert(data, format)
+    except _YamlStructureInvalid as e:
+        return _yaml_structure_response(e.errors, [])
+
+    warnings = [{"field": "format", "message": w} for w in convert_warnings]
+    structure_errors = _yaml_structure_errors(data)
+    if structure_errors:
+        return _yaml_structure_response(structure_errors, warnings)
 
     # ── Layer 2: BeeScout schema (lihat data-contract/docs/README.md;
     #           komparasi vs ODCS di data-contract/docs/comparison-odcs.md).
     errors = []
-    warnings = [{"field": "format", "message": w} for w in convert_warnings]
 
     for field in ["standard_version", "metadata"]:
         if field not in data:
@@ -2035,13 +2310,13 @@ async def validate_yaml_import(
 
         # #102 Phase 3: description.purpose + usage wajib (mirrors write-path #102 PR-B slice 1).
         _desc = metadata.get("description") or {}
-        if not (_desc.get("purpose") or "").strip():
+        if not _yaml_text_ok(_desc.get("purpose")):
             errors.append({
                 "field": "metadata.description.purpose",
                 "message": "Field wajib 'metadata.description.purpose' tidak ditemukan atau kosong.",
                 "suggestion": "Isi tujuan/konteks kontrak (mis. 'Untuk analisis penjualan bulanan tim sales').",
             })
-        if not (_desc.get("usage") or "").strip():
+        if not _yaml_text_ok(_desc.get("usage")):
             errors.append({
                 "field": "metadata.description.usage",
                 "message": "Field wajib 'metadata.description.usage' tidak ditemukan atau kosong.",
@@ -2069,7 +2344,7 @@ async def validate_yaml_import(
                     "suggestion": "Isi tanggal mulai bergabungnya stakeholder (ISO-8601, contoh: 2024-01-01).",
                 })
             # #102 Phase 3: email wajib per stakeholder ber-name (mirrors write-path #102 PR-B slice 2).
-            if s.get("name") and not (s.get("email") or "").strip():
+            if s.get("name") and not _yaml_text_ok(s.get("email")):
                 errors.append({
                     "field": f"metadata.stakeholders[{i}].email",
                     "message": "Field wajib 'email' tidak ditemukan atau kosong.",
@@ -2105,7 +2380,7 @@ async def validate_yaml_import(
                     "suggestion": f"Isi field {_sla_field} dengan nilai integer.",
                 })
         for _sla_unit in ("availability_unit", "frequency_unit"):
-            if not (sla.get(_sla_unit) or "").strip():
+            if not _yaml_text_ok(sla.get(_sla_unit)):
                 errors.append({
                     "field": f"metadata.sla.{_sla_unit}",
                     "message": f"Field wajib 'metadata.sla.{_sla_unit}' tidak ditemukan atau kosong.",
@@ -2137,19 +2412,19 @@ async def validate_yaml_import(
         # #102 Phase 3: logical_type, physical_type & description wajib per kolom
         # ber-name (mirrors write-path #102 PR-B slices 3+4).
         col_name = col.get("column") or f"[{i}]"
-        if col.get("column") and not (col.get("logical_type") or "").strip():
+        if col.get("column") and not _yaml_text_ok(col.get("logical_type")):
             errors.append({
                 "field": f"model[{i}].logical_type",
                 "message": f"Kolom '{col_name}': field wajib 'logical_type' tidak ditemukan atau kosong.",
                 "suggestion": "Isi tipe data bisnis kolom (mis. 'String', 'UUID', 'Integer').",
             })
-        if col.get("column") and not (col.get("physical_type") or "").strip():
+        if col.get("column") and not _yaml_text_ok(col.get("physical_type")):
             errors.append({
                 "field": f"model[{i}].physical_type",
                 "message": f"Kolom '{col_name}': field wajib 'physical_type' tidak ditemukan atau kosong.",
                 "suggestion": "Isi tipe data teknis kolom (mis. 'VARCHAR(255)', 'INT', 'BIGINT').",
             })
-        if col.get("column") and not (col.get("description") or "").strip():
+        if col.get("column") and not _yaml_text_ok(col.get("description")):
             errors.append({
                 "field": f"model[{i}].description",
                 "message": f"Kolom '{col_name}': field wajib 'description' tidak ditemukan atau kosong.",
@@ -2199,6 +2474,21 @@ async def validate_yaml_import(
             "suggestions": [e.get("suggestion") for e in errors if e.get("suggestion")],
         }
 
+    # Lapis terakhir: cocokkan dengan model Pydantic `All`.
+    validation_data = data
+    if not data.get("contract_number"):
+        validation_data = {**data, "contract_number": "PENDING"}
+    try:
+        All(**validation_data)
+    except ValidationError as e:
+        return {
+            "valid": False,
+            "layer": "pydantic_schema",
+            "errors": _pydantic_errors(e),
+            "warnings": warnings,
+            "suggestions": [],
+        }
+
     summary = {
         "contract_name": metadata.get("name"),
         "owner": metadata.get("owner"),
@@ -2234,34 +2524,34 @@ async def import_yaml_contract(
     dulu via converter registry, lalu lewat jalur enforcement & insert yang sama
     dengan import BeeScout native (`format=beescout`, default).
     """
-    content = await file.read()
-
     try:
-        data = yaml.safe_load(content)
-    except yaml.YAMLError as e:
-        raise HTTPException(status_code=422, detail=f"YAML syntax error: {str(e)}")
+        data = await _read_yaml_upload(file)
+    except _YamlFileInvalid as e:
+        raise HTTPException(status_code=422, detail=f"YAML syntax error: {e.message}")
 
     if not isinstance(data, dict):
         raise HTTPException(status_code=422, detail="File YAML tidak valid.")
 
     # #100/#154: konversi <format> → BeeScout sebelum enforcement/insert.
-    if format != "beescout":
-        conv = converter_registry.get_converter(format)
-        if conv is None or not conv.can_import:
-            raise HTTPException(
-                status_code=400,
-                detail="Format tidak didukung. Format import tersedia: beescout, "
-                       + ", ".join(f for f in converter_registry.available_formats()
-                                   if converter_registry.get_converter(f).can_import),
-            )
-        data, _ = conv.import_fn(data)
+    try:
+        data, _ = _yaml_convert(data, format)
+    except _YamlStructureInvalid as e:
+        detail = "; ".join(f"{err['field']}: {err['message']}" for err in e.errors)
+        raise HTTPException(status_code=422, detail=detail)
+
+    structure_errors = _yaml_structure_errors(data)
+    if structure_errors:
+        detail = "; ".join(
+            f"{err['field']}: {err['message']}" for err in structure_errors
+        )
+        raise HTTPException(status_code=422, detail=detail)
 
     # Write-time enforcement (#102 Phase 3): mirrors /datacontract/add checks
     # agar YAML import tidak bisa bypass validasi yang berlaku di write-path biasa.
     _meta_imp = data.get("metadata") or {}
 
     _desc_imp = _meta_imp.get("description") or {}
-    if not (_desc_imp.get("purpose") or "").strip() or not (_desc_imp.get("usage") or "").strip():
+    if not _yaml_text_ok(_desc_imp.get("purpose")) or not _yaml_text_ok(_desc_imp.get("usage")):
         raise HTTPException(
             status_code=422,
             detail="metadata.description.purpose dan metadata.description.usage wajib diisi (#102).",
@@ -2273,7 +2563,7 @@ async def import_yaml_contract(
                 status_code=422,
                 detail=f"metadata.stakeholders[{i}].date_in wajib diisi (#114).",
             )
-        if s.get("name") and not (s.get("email") or "").strip():
+        if s.get("name") and not _yaml_text_ok(s.get("email")):
             raise HTTPException(
                 status_code=422,
                 detail=f"metadata.stakeholders[{i}].email wajib diisi (#102).",
@@ -2281,9 +2571,9 @@ async def import_yaml_contract(
 
     for i, col in enumerate(data.get("model") or []):
         if col.get("column") and (
-            not (col.get("logical_type") or "").strip()
-            or not (col.get("physical_type") or "").strip()
-            or not (col.get("description") or "").strip()
+            not _yaml_text_ok(col.get("logical_type"))
+            or not _yaml_text_ok(col.get("physical_type"))
+            or not _yaml_text_ok(col.get("description"))
         ):
             raise HTTPException(
                 status_code=422,
@@ -2300,7 +2590,7 @@ async def import_yaml_contract(
         if _sla_imp.get(_f) is None:
             _sla_imp_missing.append(_f)
     for _f in ("availability_unit", "frequency_unit"):
-        if not (_sla_imp.get(_f) or "").strip():
+        if not _yaml_text_ok(_sla_imp.get(_f)):
             _sla_imp_missing.append(_f)
     if _sla_imp_missing:
         raise HTTPException(
@@ -2354,6 +2644,28 @@ async def import_yaml_contract(
             status_code=422,
             detail=VISIBILITY_STAKEHOLDER_REQ_MSG,
         )
+
+    # Field milik server diabaikan dari file; samakan dengan /datacontract/add.
+    for key in list(data.keys()):
+        if key in ("created_by", "managers", "approval_status", "approval_id") or key.startswith("pending_"):
+            data.pop(key, None)
+    data["created_by"] = user["usr"]
+    data["managers"] = []
+    data["approval_status"] = None
+    data["pending_changes"] = None
+    data["pending_by"] = None
+
+    # Lapis terakhir: cocokkan dengan model Pydantic `All` sebelum insert.
+    validation_data = data
+    if not data.get("contract_number"):
+        validation_data = {**data, "contract_number": "PENDING"}
+    try:
+        All(**validation_data)
+    except ValidationError as e:
+        detail = "; ".join(
+            f"{err['field']}: {err['message']}" for err in _pydantic_errors(e)
+        )
+        raise HTTPException(status_code=422, detail=f"Kontrak tidak valid: {detail}")
 
     if not data.get("contract_number"):
         data["contract_number"] = await cn_generator()
