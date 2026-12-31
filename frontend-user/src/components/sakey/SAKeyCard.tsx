@@ -403,10 +403,10 @@ export function SAKeyCard({ role }: { role?: string }) {
                         {key.client_id}
                       </code>
                     </TableCell>
-                    <TableCell className="text-sm text-muted-foreground whitespace-nowrap">
+                    <TableCell className="text-sm text-muted-foreground">
                       {formatDate(key.generated_at)}
                     </TableCell>
-                    <TableCell className="text-sm text-muted-foreground whitespace-nowrap">
+                    <TableCell className="text-sm text-muted-foreground">
                       {formatDate(key.expire_at)}
                     </TableCell>
                     <TableCell>

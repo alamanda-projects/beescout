@@ -23,7 +23,7 @@ export default function AdminProfilePage() {
   const { data: user, isLoading } = useQuery({ queryKey: ['me'], queryFn: getMe })
 
   return (
-    <div className="space-y-5 max-w-2xl">
+    <div className="space-y-5 max-w-4xl">
       <div>
         <h2 className="text-xl font-semibold text-slate-900">Profil Saya</h2>
         <p className="text-sm text-muted-foreground mt-1">Informasi akun administrator</p>
