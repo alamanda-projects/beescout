@@ -329,12 +329,12 @@ window.TRACKER = {
       "id": "T11",
       "milestone": "M6",
       "title": "Klik ganda membuat dua SA key",
-      "status": "siap",
+      "status": "dikerjakan",
       "priority": "P1",
       "refs": [
         177
       ],
-      "branch": "",
+      "branch": "fix/176-177-182-api-contracts",
       "pr": null,
       "depends": [],
       "private": false,
@@ -353,12 +353,12 @@ window.TRACKER = {
       "id": "T12",
       "milestone": "M6",
       "title": "SA key kedaluwarsa tampil Aktif",
-      "status": "siap",
+      "status": "dikerjakan",
       "priority": "P1",
       "refs": [
         176
       ],
-      "branch": "",
+      "branch": "fix/176-177-182-api-contracts",
       "pr": null,
       "depends": [],
       "private": false,
@@ -376,12 +376,12 @@ window.TRACKER = {
       "id": "T13",
       "milestone": "M6",
       "title": "Pembuatan SA key memakai POST",
-      "status": "siap",
+      "status": "dikerjakan",
       "priority": "P2",
       "refs": [
         182
       ],
-      "branch": "",
+      "branch": "fix/176-177-182-api-contracts",
       "pr": null,
       "depends": [],
       "private": false,
@@ -480,6 +480,26 @@ window.TRACKER = {
       ],
       "notes": "",
       "updated": "2026-12-31"
+    },
+    {
+      "id": "T17",
+      "milestone": "M8",
+      "title": "regen-postman tidak boleh menyentuh container database",
+      "status": "siap",
+      "priority": "P1",
+      "refs": [],
+      "branch": "",
+      "pr": null,
+      "depends": [],
+      "private": false,
+      "plan": [
+        "Tambahkan --no-deps pada target regen-postman di Makefile"
+      ],
+      "acceptance": [
+        "Container db dan volumenya tidak berubah setelah make regen-postman saat stack dev menyala"
+      ],
+      "notes": "Tanpa --no-deps, compose membuat ulang db dengan volume production lokal.",
+      "updated": "2026-12-31"
     }
   ],
   "decisions": [
@@ -532,6 +552,11 @@ window.TRACKER = {
       "date": "2026-12-31",
       "who": "Claude + opencode (DeepSeek V4.1 Flash)",
       "text": "M2 terbuka sebagai PR #192. Tinjauan M4 menemukan kasus ekstrem yang dikembalikan ke opencode."
+    },
+    {
+      "date": "2026-12-31",
+      "who": "Claude + opencode (DeepSeek V4.1 Flash)",
+      "text": "Tambah T17. Tinjauan M5a menemukan tiga koreksi, dikembalikan ke opencode."
     }
   ]
 };
