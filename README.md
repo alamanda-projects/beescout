@@ -428,6 +428,7 @@ beescout/
 | [docs/approval_workflow.md](docs/approval_workflow.md) | Alur persetujuan perubahan kontrak |
 | [docs/rule_catalog.md](docs/rule_catalog.md) | Katalog aturan kualitas |
 | [docs/yaml_import.md](docs/yaml_import.md) | Import YAML & validasi schema |
+| [docs/integration-api.md](docs/integration-api.md) | Integrasi aplikasi luar: SA Key ber-scope, `GET /contracts` dan detail ODCS, sinkron `updatedSince` |
 
 ### API Reference
 

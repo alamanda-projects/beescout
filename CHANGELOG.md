@@ -15,6 +15,7 @@ Kami mengikuti standar [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- **API baca kontrak untuk aplikasi luar** (#145): `GET /contracts` mengembalikan daftar ringkas berpaginasi dengan filter `domain`, `status` (`upcoming`/`active`/`expired`), dan `updatedSince`; `GET /contracts/{id}` mengembalikan dokumen ODCS utuh termasuk aturan kualitas. Keduanya berbagi aturan visibilitas yang sama dengan aplikasi (admin melihat semua; peran lain melihat kontrak timnya serta yang dibuat/dikelolanya) dan tersedia untuk SA Key ber-scope `contracts:read`. Panduan integrasi: [docs/integration-api.md](docs/integration-api.md).
 - **Waktu ubah kontrak (`updated_at`)**: setiap kontrak kini menyimpan kapan terakhir diubah dalam format UTC `YYYY-MM-DDTHH:MM:SS.mmmZ`, diperbarui saat dibuat, diimpor, diubah admin, atau saat pengajuan perubahan disetujui. Kontrak lama dapat dilengkapi dengan `make migrate-contract-updated-at` (dry-run bawaan, tambahkan `APPLY=1` untuk menjalankan).
 - **Web Setup Page**: Halaman `/setup` di admin panel menggantikan `curl POST /setup` manual. Form memvalidasi password policy + memberi opsi import add-on katalog aturan & contoh kontrak.
 - **Add-on Sample Contracts**: Contoh kontrak instalasi awal dipindah ke `repository/app/addons/sample_contracts/default.json`. Organisasi dapat mengganti file ini sebelum fresh install untuk membawa contoh kontrak versi internal.

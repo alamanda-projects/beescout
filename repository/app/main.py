@@ -15,7 +15,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.util import get_remote_address
 from slowapi.errors import RateLimitExceeded
-from typing import Dict, List, Optional, get_args
+from typing import Dict, List, Literal, Optional, get_args
 from app.model.users import (
     LoginRequest,
     SakeyLoginRequest,
@@ -39,7 +39,8 @@ from app.core.addon_loader import (
     load_catalog_rules_addon,
     load_sample_contracts_addon,
 )
-from app.core.timestamps import utc_now
+from app.core.timestamps import utc_now, parse_utc, format_utc
+from app.addons.converters.odcs import beescout_to_odcs_dict
 from app.core.generator import (
     cn_generator,
     create_jwt_token,
@@ -2330,6 +2331,273 @@ def _yaml_structure_response(errors: list[dict], warnings: list[dict]):
         "warnings": warnings,
         "suggestions": [e["suggestion"] for e in errors if e.get("suggestion")],
     }
+
+
+# # # ======================= Read API untuk aplikasi luar (#145 / M2) =======================
+
+_CONTRACT_NOT_FOUND = "Kontrak tidak ditemukan."
+
+# Kolom yang benar-benar dipakai GET /contracts. Dokumen rusak (metadata bukan
+# dict, dst.) tetap aman karena ekstraksi di Python memeriksa tipe.
+_CONTRACT_LIST_PROJECTION = {
+    "_id": 0,
+    "contract_number": 1,
+    "updated_at": 1,
+    "metadata.name": 1,
+    "metadata.owner": 1,
+    "metadata.type": 1,
+    "metadata.version": 1,
+    "metadata.effective_date": 1,
+    "metadata.expiry_date": 1,
+    "metadata.sla.effective_date": 1,
+    "metadata.sla.expiry_date": 1,
+}
+
+_CANONICAL_UPDATED_AT_RE = (
+    r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$"
+)
+
+
+def _combine_mongo_filters(*filters):
+    parts = [f for f in filters if f]
+    if not parts:
+        return {}
+    if len(parts) == 1:
+        return parts[0]
+    return {"$and": parts}
+
+
+async def _contract_visibility_filter(current_user: dict) -> dict:
+    """Filter izin yang sama persis untuk daftar dan detail.
+
+    admin/root → semua kontrak. Selain itu: dibuat oleh user, dikelola user,
+    atau ada stakeholder consumer/producer yang username-nya milik user aktif
+    ber-data_domain sama dengan tim peminta (setara derive_team_scope()).
+    """
+    if current_user.get("lvl") in grplvladmin:
+        return {}
+
+    username = current_user.get("usr")
+    clauses = [
+        {"created_by": username},
+        {"managers": username},
+    ]
+
+    team = current_user.get("tim")
+    if isinstance(team, str) and team.strip():
+        cursor = usrcollection.find(
+            {"data_domain": team, "is_active": True},
+            {"_id": 0, "username": 1},
+        )
+        users = await cursor.to_list(None)
+        team_usernames = [
+            u.get("username")
+            for u in (users or [])
+            if isinstance(u, dict)
+            and isinstance(u.get("username"), str)
+            and u.get("username")
+        ]
+        if team_usernames:
+            clauses.append({
+                "metadata.stakeholders": {
+                    "$elemMatch": {
+                        "role": {"$in": ["consumer", "producer"]},
+                        "username": {"$in": team_usernames},
+                    }
+                }
+            })
+    return {"$or": clauses}
+
+
+def _updated_since_db_filter(since_norm: str) -> dict:
+    """Filter kasar di DB; dokumen kosong/rusak selalu ikut.
+
+    Superset yang aman: nilai >= batas, field bukan string/kosong, atau string
+    yang bukan format kanonik (bisa jadi tidak terbaca atau format lain).
+    Penyaringan persis dilakukan ulang di Python.
+    """
+    return {
+        "$or": [
+            {"updated_at": {"$gte": since_norm}},
+            {"updated_at": None},
+            {"updated_at": {"$not": {"$type": "string"}}},
+            {"updated_at": {"$not": {"$regex": _CANONICAL_UPDATED_AT_RE}}},
+        ]
+    }
+
+
+def _updated_since_matches(doc: dict, since_norm: str) -> bool:
+    """Kontrak tanpa updated_at yang terbaca selalu lolos (tidak terlewat)."""
+    raw = doc.get("updated_at")
+    if not isinstance(raw, str) or not raw.strip():
+        return True
+    parsed = parse_utc(raw)
+    if parsed is None:
+        return True
+    return format_utc(parsed) >= since_norm
+
+
+def _str_or_none(value):
+    return value if isinstance(value, str) else None
+
+
+def _parse_contract_date(value):
+    """Tanggal (YYYY-MM-DD) atau datetime ISO → date; None bila tidak terbaca."""
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    if not isinstance(value, str):
+        return None
+    text = value.strip()
+    if len(text) < 10:
+        return None
+    try:
+        day = date.fromisoformat(text[:10])
+        if len(text) > 10:
+            datetime.fromisoformat(text.replace("Z", "+00:00"))
+        return day
+    except ValueError:
+        return None
+
+
+def _is_empty_date(value) -> bool:
+    return value is None or (isinstance(value, str) and not value.strip())
+
+
+def _contract_period_dates(meta: dict):
+    """effective_date & expiry_date; fallback ke metadata.sla bila top-level kosong."""
+    sla = meta.get("sla") if isinstance(meta.get("sla"), dict) else {}
+    effective_raw = meta.get("effective_date")
+    if _is_empty_date(effective_raw):
+        effective_raw = sla.get("effective_date")
+    expiry_raw = meta.get("expiry_date")
+    if _is_empty_date(expiry_raw):
+        expiry_raw = sla.get("expiry_date")
+    return _parse_contract_date(effective_raw), _parse_contract_date(expiry_raw)
+
+
+def _contract_status(meta: dict, today: date) -> str:
+    effective, expiry = _contract_period_dates(meta)
+    if effective is not None and effective > today:
+        return "upcoming"
+    if expiry is not None and expiry < today:
+        return "expired"
+    return "active"
+
+
+def _contract_summary(doc: dict, today: date) -> dict:
+    meta = doc.get("metadata") if isinstance(doc.get("metadata"), dict) else {}
+    owner = _str_or_none(meta.get("owner"))
+    updated_at = _str_or_none(doc.get("updated_at"))
+    if updated_at is not None and not updated_at.strip():
+        updated_at = None
+    return {
+        "id": doc.get("contract_number"),
+        "name": _str_or_none(meta.get("name")),
+        "owner": owner,
+        "domain": owner,
+        "type": _str_or_none(meta.get("type")),
+        "version": _str_or_none(meta.get("version")),
+        "status": _contract_status(meta, today),
+        "updatedAt": updated_at,
+    }
+
+
+@app.get("/contracts", tags=["contracts"])
+async def list_contracts(
+    page: int = Query(1, ge=1),
+    limit: int = Query(50, ge=1, le=200),
+    domain: Optional[str] = Query(None),
+    status: Optional[Literal["upcoming", "active", "expired"]] = Query(None),
+    updatedSince: Optional[str] = Query(None),
+    current_user: dict = Depends(token_verification),
+):
+    """Daftar ringkas kontrak yang terlihat oleh pemanggil (#145)."""
+    await access_verification(
+        current_user["lvl"], current_user["sts"], grplvlall
+    )
+
+    since_norm = None
+    if updatedSince is not None:
+        parsed_since = parse_utc(updatedSince)
+        if parsed_since is None:
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    f"Parameter updatedSince tidak valid: '{updatedSince}' "
+                    "bukan tanggal atau tanggal-waktu ISO-8601."
+                ),
+            )
+        since_norm = format_utc(parsed_since)
+
+    visibility = await _contract_visibility_filter(current_user)
+    query = _combine_mongo_filters(
+        visibility,
+        _updated_since_db_filter(since_norm) if since_norm else None,
+    )
+    docs = await dccollection.find(query, _CONTRACT_LIST_PROJECTION).to_list(None)
+
+    domain_norm = domain.strip().casefold() if domain is not None else None
+    today = datetime.now(timezone.utc).date()
+
+    items = []
+    for doc in docs or []:
+        if not isinstance(doc, dict):
+            continue
+        contract_number = doc.get("contract_number")
+        if not isinstance(contract_number, str) or not contract_number.strip():
+            continue
+        if since_norm and not _updated_since_matches(doc, since_norm):
+            continue
+        meta = doc.get("metadata") if isinstance(doc.get("metadata"), dict) else {}
+        if domain_norm is not None:
+            owner = _str_or_none(meta.get("owner"))
+            if owner is None or owner.strip().casefold() != domain_norm:
+                continue
+        summary = _contract_summary(doc, today)
+        if status is not None and summary["status"] != status:
+            continue
+        items.append(summary)
+
+    items.sort(key=lambda item: item["id"])
+    total = len(items)
+    start = (page - 1) * limit
+    return {
+        "items": items[start:start + limit],
+        "total": total,
+        "page": page,
+        "limit": limit,
+    }
+
+
+@app.get("/contracts/{contract_id:path}", tags=["contracts"])
+async def get_contract_detail(
+    contract_id: str,
+    current_user: dict = Depends(token_verification),
+):
+    """Satu kontrak sebagai dokumen ODCS utuh (#145)."""
+    await access_verification(
+        current_user["lvl"], current_user["sts"], grplvlall
+    )
+
+    visibility = await _contract_visibility_filter(current_user)
+    query = _combine_mongo_filters(visibility, {"contract_number": contract_id})
+    doc = await dccollection.find_one(
+        query, {"_id": 0, "pending_changes": 0}
+    )
+    if not doc:
+        raise HTTPException(status_code=404, detail=_CONTRACT_NOT_FOUND)
+
+    doc = dict(doc)
+    doc.pop("pending_changes", None)
+    try:
+        return beescout_to_odcs_dict(doc)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Kontrak tidak dapat dikonversi ke ODCS: {exc}",
+        )
 
 
 @app.get("/converters", tags=["contracts"])
