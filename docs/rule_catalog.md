@@ -5,7 +5,7 @@ Katalog Aturan adalah pusat repositori untuk modul pemeriksaan kualitas data (Da
 ## 📚 Konsep Utama
 
 Setiap aturan dalam katalog mendefinisikan:
-- **Code**: Pengenal unik aturan (misal: `null_check`).
+- **Code**: Pengenal unik aturan (misal: `null_check`). Hanya boleh berisi huruf, angka, garis bawah, dan tanda hubung, panjang 1–64 karakter (`^[A-Za-z0-9_-]{1,64}$`).
 - **Dimension**: Kategori kualitas data (Completeness, Validity, Accuracy, dll).
 - **Description**: Penjelasan fungsional aturan.
 - **Is Built-in**: Menandakan apakah aturan tersebut bawaan sistem atau kustom.

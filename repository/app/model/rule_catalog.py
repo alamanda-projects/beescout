@@ -5,7 +5,9 @@
 # # # Function: BaseModel for Rule Catalog (modular quality rules)
 # # # =======================
 
-from pydantic import BaseModel
+import re
+
+from pydantic import BaseModel, field_validator
 from typing import List, Optional, Literal
 
 
@@ -67,6 +69,16 @@ class RuleCatalogCreate(BaseModel):
     dimension: DIMENSION_TYPES
     sentence_template: str
     params: List[RuleParam] = []
+
+    @field_validator("code")
+    @classmethod
+    def validate_code(cls, value: str) -> str:
+        # #187: kode dipakai di path & referensi kontrak — batasi karakter aman.
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", value):
+            raise ValueError(
+                "Hanya huruf, angka, garis bawah, dan tanda hubung (1-64 karakter)."
+            )
+        return value
 
 
 class RuleCatalogUpdate(BaseModel):
