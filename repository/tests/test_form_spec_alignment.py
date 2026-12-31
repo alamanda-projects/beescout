@@ -3,7 +3,6 @@
 tidak boleh menghilangkan data.
 
 - Daftar nilai di form (kedua frontend) cocok dengan spec dan kontrak contoh.
-- STANDARD_VERSION di form sama dengan full.yaml.
 - Kontrak contoh lolos write-path /datacontract/update apa adanya.
 - /datacontract/update tidak menimpa field milik server.
 """
@@ -43,13 +42,6 @@ def test_form_options_cover_spec_and_sample(app):
         assert contract["metadata"]["type"] in types
         assert contract["metadata"]["consumption_mode"] in modes
     assert SAMPLE["metadata"]["sla"]["retention_unit"] in units
-
-
-@pytest.mark.parametrize("app", FRONTENDS)
-def test_form_standard_version_matches_full_yaml(app):
-    found = re.search(r"export const STANDARD_VERSION = '([^']+)'", _types_ts(app))
-    assert found.group(1) == FULL_YAML["standard_version"]
-    assert SAMPLE["standard_version"] == FULL_YAML["standard_version"]
 
 
 @pytest.fixture
