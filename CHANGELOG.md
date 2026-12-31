@@ -24,6 +24,9 @@ Kami mengikuti standar [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Import YAML + Edit button di detail page user panel** (#25): Header halaman detail kontrak user panel kini punya tombol Edit dan Import YAML.
 
 ### Changed
+- **BREAKING: SA Key dibuat dengan `POST /sakey/create`** (#182): `GET` dihapus dan dijawab 405. Ganti method di skrip integrasi; parameter `scope` tidak berubah. Waktu di endpoint SA Key kini dikirim sebagai UTC berakhiran `Z`.
+- **Nilai kontrak diperiksa di semua jalur tulis** (#184): Pilihan, tanggal, retensi (maksimal setara 100 tahun), peran stakeholder, dan nama kolom yang tidak sah ditolak 422 di tambah, ubah, validasi YAML, dan import YAML. Kontrak lama yang tidak sah tetap bisa dibaca, tetapi harus diperbaiki sebelum disimpan ulang.
+- **Paket diperbarui** (#179): Next.js 15.0.3 ke 15.5.31, dan versi paket Python dikunci.
 - **Standar BeeScout `standard_version` 0.4.0 → 0.5.0** (#103, PR-A): Lifecycle kontrak (`effective_date`, `expiry_date`) dinaikkan dari `metadata.sla.*` ke top-level `metadata.*` agar terpisah jelas dari concern SLA (ketersediaan data). Field `end_of_contract` di-rename ke `expiry_date` untuk simetri dengan `effective_date`. Spec doc & contoh kanonik di [`data-contract/`](data-contract/) sudah disesuaikan. **Catatan**: PR-A ini hanya spec/docs — implementasi Pydantic + migration ada di PR-B, expose FE wizard di PR-C.
 - **Add-on Loader generalisasi**: `app/core/catalog_addon.py` di-rename ke `app/core/addon_loader.py` dan kini meng-handle dua jenis add-on (catalog rules + sample contracts) dengan helper bersama. Sample contract tidak lagi hardcoded inline di `main.py`.
 - **QualityRulesEditor di user panel** (#25): Mode switch biz/eng kini aktif untuk semua user panel — `developer` default eng, `user` default biz, keduanya bisa switch. Sebelumnya locked ke biz mode.
@@ -37,12 +40,21 @@ Kami mengikuti standar [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Setup scripts terpisah**: `scripts/install/setup.sh`, `setup.bat`, `setup-mac.command` dihapus — fungsi auto-generate `.env` dipindah ke `start.sh`/`start.bat` saat first run.
 
 ### Fixed
+- **Halaman Manajemen User** (#183): Pencarian tidak lagi membuat halaman putih, daftar hanya berisi akun user, dan tab Buat User Baru hanya tampil untuk Super Admin.
+- **Import & validasi YAML** (#185): File yang salah dijawab dengan pesan yang menyebut letak masalahnya, dan satu kontrak rusak tidak lagi menggagalkan seluruh daftar.
+- **Vote persetujuan** (#186): Hanya `approved` dan `rejected` yang diterima. Vote yang tiba bersamaan menghasilkan satu keputusan saja, dan pengajuan tidak lagi macet karena vote lama yang tidak dikenal.
+- **Kode rule katalog** (#187): Hanya huruf, angka, garis bawah, dan tanda hubung, maksimal 64 karakter.
+- **Tombol Edit dan pesan simpan** (#188): Edit hanya tampil untuk yang berhak, dan pesan setelah simpan sesuai dengan yang terjadi. Kegagalan simpan tidak lagi dijawab 200.
+- **SA Key di halaman Profil** (#176, #177): Key yang lewat masa berlaku tampil Kedaluwarsa, dan klik ganda hanya membuat satu key.
+- **`make regen-postman`** tidak lagi membuat ulang container database saat stack dev menyala.
 - **Enter key auto-submit** (#11): Form wizard Data Contract (admin + user panel) kini memblokir Enter key agar tidak men-trigger submit sebelum waktunya. Textarea dikecualikan agar navigasi multi-baris tetap berjalan normal.
 - **Duplikat kontrak** (#12): Unique index MongoDB pada `contract_number` ditambahkan saat startup. Backend mengembalikan HTTP 409 jika contract number sudah digunakan — pre-check via `find_one` + `DuplicateKeyError` catch.
 - **Redirect & feedback pasca simpan** (#13): Setelah kontrak berhasil disimpan, aplikasi menampilkan `toast.success` dan langsung redirect ke halaman detail kontrak yang baru dibuat.
 - **Script deduplifikasi data lama** (`repository/scripts/dedupe_contracts.py`): Tersedia untuk membersihkan data duplikat yang terlanjur masuk sebelum unique index diterapkan.
 
 ### Security
+- **Batas unggah YAML** (#185): Ukuran file maksimal 512 KB, dengan batas panjang teks, jumlah simpul, dan kedalaman struktur.
+- **Sesi di browser**: Data yang tersimpan sementara di browser dikosongkan setiap kali login dan logout.
 - **Login dan sesi lebih ketat**: semua kegagalan kredensial kini dijawab dengan satu pesan seragam sehingga tidak membocorkan apakah username ada atau nonaktif, dan input login yang tidak lazim ditolak dengan aman tanpa error server.
 - **SA Key mengikuti status pembuatnya**: SA Key berhenti berlaku begitu pembuatnya dinonaktifkan atau dihapus. Sebelum menonaktifkan pembuat key, rotasi atau cabut key lama lebih dulu agar integrasi otomatis tidak terputus.
 
