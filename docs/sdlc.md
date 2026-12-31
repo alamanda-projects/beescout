@@ -170,7 +170,7 @@ Lihat detail tooling di [docs/ci_cd.md](ci_cd.md).
 BeeScout pre-1.0 — belum ada cadence rilis ketat. Aktivitas yang **tetap dilakukan** setiap merge ke main:
 
 **Aktivitas**:
-- Update [CHANGELOG.md](../CHANGELOG.md) — bagian "Unreleased"
+- Update [CHANGELOG.md](../CHANGELOG.md) — bagian "Unreleased". PR berjudul `feat`, `fix`, atau breaking wajib menambah minimal satu baris tidak kosong di bagian ini; pemeriksaan CI (`scripts/check-changelog.sh` lewat workflow `changelog.yml`) menolak PR yang belum melakukannya. Untuk perubahan yang memang tidak perlu dicatat pengguna (mis. hanya dokumen atau internal), pasang label `skip-changelog` pada PR.
 - Bila perubahan signifikan: catat di "Now" → "Done" di [ROADMAP.md](../ROADMAP.md)
 - Untuk milestone (0.1, 0.2, dst): buat git tag + GitHub Release dengan release notes dari CHANGELOG
 
@@ -186,7 +186,7 @@ Sebuah perubahan dianggap **DONE** bila:
 |---|---|
 | **Fungsional** | Fitur bekerja sesuai success criteria di issue. Verified via manual + automated test. |
 | **Konvensi** | Kode mengikuti [CLAUDE.md](../CLAUDE.md). UI mengikuti [docs/glossary.md](glossary.md). |
-| **Dokumentasi** | CHANGELOG diupdate. Glossary diupdate kalau ada istilah baru. ADR kalau ada decision arsitektur. |
+| **Dokumentasi** | CHANGELOG bagian `[Unreleased]` diperbarui (wajib untuk PR `feat`/`fix`/breaking, atau label `skip-changelog`). Glossary diupdate kalau ada istilah baru. ADR kalau ada decision arsitektur. |
 | **Persona** | Validated dari sudut pandang persona terdampak (lihat QA Process). |
 | **Otomasi** | CI hijau. PR template terisi. AI Usage Disclosed. |
 | **Governance** | Approval CODEOWNERS. Conversation resolved. Squash-merged. |
