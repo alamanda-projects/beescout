@@ -6,6 +6,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { requiredEmailField, requiredString, requiredInt, cronField, enumField } from '@/lib/zod-helpers'
 import { useRouter } from 'next/navigation'
+import { contractPath } from '@/lib/contract-url'
 import { addContract, generateContractNumber, getUsersBasic, getDomainsBasic } from '@/lib/api/admin'
 import { getMe } from '@/lib/api/auth'
 import { useQuery } from '@tanstack/react-query'
@@ -472,7 +473,7 @@ export default function NewContractPage() {
       await addContract(payload)
       const cn = watch('contract_number')
       toast.success('Data contract berhasil disimpan!')
-      router.push(cn ? `/contracts/${cn}` : '/contracts')
+      router.push(cn ? contractPath(cn) : '/contracts')
     } catch (err: unknown) {
       const detail = (err as any)?.response?.data?.detail
       let msg = 'Gagal menyimpan kontrak.'

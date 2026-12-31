@@ -6,6 +6,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { requiredEmailField, requiredString, requiredInt, cronField, enumField } from '@/lib/zod-helpers'
 import { useParams, useRouter } from 'next/navigation'
+import { contractNumberFromParam, contractPath } from '@/lib/contract-url'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { getContractByNumber, updateContract, getUsersBasic, getDomainsBasic } from '@/lib/api/admin'
 import { getMe } from '@/lib/api/auth'
@@ -161,7 +162,8 @@ type FormData = z.infer<typeof schema>
 const SECTIONS = ['Informasi Dasar', 'SLA & Pemangku', 'Struktur Data', 'Koneksi (Port)']
 
 export default function EditContractPage() {
-  const { cn } = useParams<{ cn: string }>()
+  const params = useParams<{ cn: string }>()
+  const cn = contractNumberFromParam(params.cn)
   const router = useRouter()
   const queryClient = useQueryClient()
   const [step, setStep] = useState(0)
@@ -390,7 +392,7 @@ export default function EditContractPage() {
       // throw karena alasan apa pun, jangan ganggu success path.
       queryClient.invalidateQueries({ queryKey: ['contract', cn] })
       toast.success('Data contract berhasil diperbarui!')
-      router.push(`/contracts/${cn}`)
+      router.push(contractPath(cn))
     } catch (err: unknown) {
       const msg = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail || 'Gagal memperbarui kontrak.'
       toast.error(msg)
