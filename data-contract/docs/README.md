@@ -4,6 +4,10 @@
 
 Dokumen ini akan menjelaskan beberapa hal penting terkait pembuatan Data Contract. Halaman ini akan mulai dari contoh YAML dan akan diikuti oleh beberapa penjelasan mendetil terkait setiap kolom yang ada.
 
+## Cara Menaikkan Versi Standar
+
+Satu sumber angka versi ada di [`VERSION`](./../VERSION). Ubah file itu, lalu jalankan `make test-backend`; `repository/tests/test_standard_version.py` akan menyebut file dan baris yang masih memakai angka lama untuk ikut diselaraskan.
+
 ## Table of Content
 
 - [Executive Summary](./README.md#executive-summary)

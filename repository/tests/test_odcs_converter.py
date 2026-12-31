@@ -210,7 +210,7 @@ def test_import_minimal_odcs_external():
     assert bs["metadata"]["name"] == "External Contract"
     assert bs["metadata"]["version"] == "2.0.0"
     # standard_version tidak ada → default + warning
-    assert bs["standard_version"] == "0.0.0"
+    assert bs["standard_version"] == "0.5.0"
     assert any("standard_version" in w for w in warnings)
 
 

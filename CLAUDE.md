@@ -153,7 +153,7 @@ Shadcn `<Button>` defaults to `type="button"` (defensive default in [frontend-ad
 - **Select berisi nilai tersimpan** pakai `withCurrentValue(OPTIONS, current)` supaya nilai lama di luar daftar tidak tampil kosong.
 - **State di luar RHF** (mis. satuan retensi) wajib ikut di-prefill dari data.
 - **Field milik server** (`created_by`, `approval_status`, `pending_*`) dibuang dari payload update di backend; `managers` hanya diubah bila dikirim.
-- `CONTRACT_TYPES`, `CONSUMPTION_MODES`, `STANDARD_VERSION` di `types/contract.ts` harus selaras dengan spec — dijaga `repository/tests/test_form_spec_alignment.py`.
+- `CONTRACT_TYPES`, `CONSUMPTION_MODES` di `types/contract.ts` harus selaras dengan spec — dijaga `repository/tests/test_form_spec_alignment.py`. `STANDARD_VERSION` dijaga `repository/tests/test_standard_version.py`.
 
 ### API Client
 
@@ -180,7 +180,7 @@ Shadcn `<Button>` defaults to `type="button"` (defensive default in [frontend-ad
 Canonical: [data-contract/examples/full.yaml](data-contract/examples/full.yaml). All Pydantic models in `repository/app/model/` must match it.
 
 ```yaml
-standard_version: 0.0.0
+standard_version: 0.5.0
 contract_number: <generated>
 metadata:
   version: 1.0.0
@@ -211,7 +211,7 @@ model:                    # column definitions
 
 ### Schema Versioning
 
-`standard_version` tracks the internal **BeeScout standard** at [`/data-contract/`](data-contract/docs/README.md). Bump it together with edits there. ODCS is referenced for industry comparison only (see [`data-contract/docs/comparison-odcs.md`](data-contract/docs/comparison-odcs.md)), not as upstream — BeeScout deliberately diverges on consumer[], stakeholder role enum, ports[], etc.
+`standard_version` tracks the internal **BeeScout standard** at [`/data-contract/`](data-contract/docs/README.md). Its single source of truth is [`data-contract/VERSION`](data-contract/VERSION), guarded by `repository/tests/test_standard_version.py` — change that file, run the test, and it names every reference that must follow. ODCS is referenced for industry comparison only (see [`data-contract/docs/comparison-odcs.md`](data-contract/docs/comparison-odcs.md)), not as upstream — BeeScout deliberately diverges on consumer[], stakeholder role enum, ports[], etc.
 
 For `metadata.version` (the contract's own version):
 - **Patch** (`1.0.0 → 1.0.1`): correction to existing field description or constraint
