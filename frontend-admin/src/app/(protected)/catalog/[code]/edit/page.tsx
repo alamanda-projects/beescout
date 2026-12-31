@@ -31,9 +31,9 @@ const paramSchema = z.object({
   type:      z.enum(['text', 'number', 'select', 'multi', 'date']),
   required:  z.boolean(),
   hint:      z.string().optional(),
-  min_value: z.coerce.number().optional(),
-  max_value: z.coerce.number().optional(),
-  options:   z.array(z.object({ value: z.string().min(1), label: z.string().min(1) })).optional(),
+  min_value: z.coerce.number({ error: 'Harus berupa angka' }).optional(),
+  max_value: z.coerce.number({ error: 'Harus berupa angka' }).optional(),
+  options:   z.array(z.object({ value: z.string().min(1, 'Wajib diisi'), label: z.string().min(1, 'Wajib diisi') })).optional(),
 })
 
 // Edit form: `code` tidak boleh diubah, jadi tidak ikut dalam schema input.
@@ -63,7 +63,7 @@ export default function EditCatalogPage() {
     enabled:  !!code,
   })
 
-  const form = useForm<FormValues>({
+  const form = useForm<z.input<typeof schema>, unknown, FormValues>({
     resolver: zodResolver(schema),
     defaultValues: {
       label: '',

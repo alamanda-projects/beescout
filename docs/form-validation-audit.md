@@ -228,19 +228,25 @@ Builder kecil dengan pesan ID default, dipakai di semua schema:
 ```ts
 export const requiredString = (msg = 'Wajib diisi') => z.string().min(1, msg)
 export const emailField = () =>            // optional tapi format-checked saat diisi
-  z.string().email('Format email tidak valid').optional().or(z.literal(''))
-export const slugField = (msg = 'Gunakan huruf kecil, angka, dan tanda hubung') =>
-  z.string().regex(/^[a-z0-9-]+$/, msg)
+  z.string().refine(
+    (v) => v === '' || z.string().email().safeParse(v).success,
+    { message: 'Format email tidak valid' },
+  )
 export const usernameField = () =>
   z.string().min(3, 'Minimal 3 karakter').max(50, 'Maksimal 50 karakter')
-       .regex(/^[a-zA-Z0-9_]+$/, 'Hanya huruf, angka, dan underscore')
+       .regex(/^[a-zA-Z0-9]+$/, 'Hanya huruf dan angka, tanpa karakter khusus')
 export const strongPassword = () => z.string().min(8, 'Minimal 8 karakter')
   .regex(/[A-Z]/, 'Harus ada huruf besar').regex(/[a-z]/, 'Harus ada huruf kecil')
   .regex(/[0-9]/, 'Harus ada angka').regex(/[^A-Za-z0-9]/, 'Harus ada karakter khusus')
 export const optionalStrongPassword = () =>  // utk edit user
-  z.union([z.literal(''), strongPassword()])
+  z.string().refine(
+    (v) => v === '' || strongPassword().safeParse(v).success,
+    { message: 'Min. 8 karakter dengan huruf besar, kecil, angka, dan karakter khusus' },
+  )
 export const cronField = () => /* validasi crontab sederhana, optional */
 ```
+
+> **zod 4** (#179): konfigurasi pesan memakai `{ error: '...' }`, issue custom memakai kode string `'custom'`, dan `useForm` memakai tipe input/output terpisah (`useForm<z.input<typeof schema>, unknown, z.output<typeof schema>>`) untuk schema dengan `z.preprocess`/`z.coerce`.
 
 Enum kontrak dipusatkan (role 7-nilai, dimension/impact/severity) supaya FE & display konsisten.
 

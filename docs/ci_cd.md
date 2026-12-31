@@ -59,3 +59,22 @@ Pastikan tidak ada error linting dengan menjalankan:
 # Menjalankan linting (jika dikonfigurasi di Makefile)
 make lint
 ```
+
+## 🔒 Audit Dependensi
+
+Dua job di [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) memeriksa paket yang dipakai:
+
+- `audit-npm` menjalankan `npm audit --audit-level=high` pada `frontend-admin` dan `frontend-user`.
+- `audit-pip` menjalankan `pip-audit` (versi dipin) pada `repository/infra/python/packages/stdpack.txt` dan `addpack.txt`.
+
+Keduanya tidak memakai `continue-on-error` atau `|| true`: temuan membuat job merah. Daftar paket juga dipantau Dependabot lewat [`.github/dependabot.yml`](../.github/dependabot.yml) setiap Senin untuk npm, pip, GitHub Actions, dan setiap folder Dockerfile; pembaruan minor/patch dikelompokkan, major terpisah, dan commit memakai prefix `chore` dengan scope.
+
+Jalankan pemeriksaan yang sama secara lokal:
+
+```bash
+make audit
+```
+
+**Bila tiba-tiba merah karena advisory baru:** baca paket yang disebut di keluaran `npm audit`/`pip-audit`, perbarui paket terdampak lewat PR (atau tunggu PR Dependabot yang sesuai), lalu jalankan `make audit` sampai hijau. Jangan menonaktifkan job, menambah `continue-on-error`, atau melewati pemeriksaan.
+
+**Menahan merge:** job CI hanya menahan merge bila ditandai sebagai required status checks di branch protection `main`. Maintainer perlu menandai `audit-npm` dan `audit-pip` di pengaturan tersebut.

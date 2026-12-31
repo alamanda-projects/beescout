@@ -52,9 +52,9 @@ const schema = z.object({
     sla: z.object({
       availability_start: requiredInt('Jam mulai wajib diisi', 0, 23),
       availability_end: requiredInt('Jam selesai wajib diisi', 0, 23),
-      availability_unit: z.enum(['h', 'd'], { required_error: 'Unit wajib dipilih' }),
+      availability_unit: z.enum(['h', 'd'], { error: 'Unit wajib dipilih' }),
       frequency: requiredInt('Interval frekuensi wajib diisi', 0),
-      frequency_unit: z.enum(['m', 'h', 'd'], { required_error: 'Unit wajib dipilih' }),
+      frequency_unit: z.enum(['m', 'h', 'd'], { error: 'Unit wajib dipilih' }),
       frequency_cron: cronField(),
       retention: z.string().min(1, 'Retensi data wajib diisi'),
     }),
@@ -134,7 +134,7 @@ const schema = z.object({
     // #151 + fix data-loss: tanpa deklarasi ini zod men-strip model[].quality
     // saat submit — aturan kolom hilang setiap kali kontrak di-edit.
     quality: z.array(z.object({
-      code: z.string().min(1),
+      code: z.string().min(1, 'Wajib diisi'),
       dimension: z.string().optional(),
       description: z.string().optional(),
       impact: z.string().optional(),
@@ -182,7 +182,7 @@ export default function EditContractPage() {
     enabled: !!cn,
   })
 
-  const form = useForm<FormData>({
+  const form = useForm<z.input<typeof schema>, unknown, FormData>({
     resolver: zodResolver(schema),
     defaultValues: {
       standard_version: STANDARD_VERSION,

@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
 
   # ── TypeScript type-check: Admin Frontend ──────────────────────────────────
@@ -174,3 +177,33 @@ jobs:
           push: false
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  # ── Audit paket npm (Issue #179) ───────────────────────────────────────────
+  audit-npm:
+    name: Audit npm — ${{ matrix.frontend }}
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        frontend: [frontend-admin, frontend-user]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: npm audit (high)
+        working-directory: ${{ matrix.frontend }}
+        run: npm audit --audit-level=high
+
+  # ── Audit paket Python (Issue #179) ────────────────────────────────────────
+  audit-pip:
+    name: Audit pip
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install pip-audit
+        run: python -m pip install pip-audit==2.10.1
+      - name: pip audit
+        run: pip-audit -r repository/infra/python/packages/stdpack.txt -r repository/infra/python/packages/addpack.txt
