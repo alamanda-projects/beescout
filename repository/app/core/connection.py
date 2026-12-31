@@ -17,6 +17,7 @@ col_dgr = config("MONGODB_COLLECTION_DGR", default="dgr")
 col_usr = config("MONGODB_COLLECTION_USR", default="dgrusr")
 col_apr = config("MONGODB_COLLECTION_APR", default="approvals")
 col_dom = config("MONGODB_COLLECTION_DOM", default="domains")
+col_whk = config("MONGODB_COLLECTION_WHK", default="webhook_events")
 # db_usr = config("MONGODB_DB_USR")
 
 string_connection = f"mongodb://{user}:{password}@{host}:{port}/"

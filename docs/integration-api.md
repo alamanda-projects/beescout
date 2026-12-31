@@ -385,3 +385,114 @@ curl -s -c sesi-sa.txt -X POST "$BASE/login/midware" \
 curl -s -b sesi-sa.txt "$BASE/contracts?limit=50&status=active"
 curl -s -b sesi-sa.txt "$BASE/contracts/3oxinjpVbBefh"
 ```
+
+## 8. Pemberitahuan webhook saat kontrak berubah
+
+BeeScout bisa mengirim pemberitahuan HTTP ke satu alamat milik aplikasi Anda
+setiap kali kontrak **dibuat** atau **diubah**. Fitur ini mati secara bawaan.
+
+### Menyalakan
+
+Isi dua variabel di `.env` backend, lalu restart backend:
+
+```dotenv
+WEBHOOK_URL=https://aplikasi-anda.example.com/webhook/beescout
+WEBHOOK_SECRET=hasil_openssl_rand_hex_32
+```
+
+Buat `WEBHOOK_SECRET` dengan `openssl rand -hex 32`. Bila `WEBHOOK_URL`
+kosong, fitur webhook mati dan tidak ada yang berubah. Bila `WEBHOOK_URL`
+diisi tetapi `WEBHOOK_SECRET` kosong, atau URL bukan `http://`/`https://`,
+server tetap berjalan tetapi webhook dimatikan dan pesan peringatan dicetak
+sekali di log startup (`docker compose logs backend`). Pesan log tidak pernah
+memuat secret maupun path/query URL.
+
+### Isi pesan
+
+Body adalah JSON dengan **persis lima kunci** — bukan isi kontrak:
+
+```json
+{
+  "eventId": "V1StGXR8_Z5jdHi6B-myT",
+  "contractId": "3oxinjpVbBefh",
+  "version": "1.0.0",
+  "updatedAt": "2026-01-01T08:00:00.000Z",
+  "changeType": "contract.created"
+}
+```
+
+| Kunci | Arti |
+|---|---|
+| `eventId` | Identitas unik satu peristiwa; sama di setiap percobaan ulang |
+| `contractId` | Nomor kontrak — pakai untuk `GET /api/contracts/{id}` |
+| `version` | `metadata.version` kontrak, atau `null` bila tidak ada |
+| `updatedAt` | Nilai `updated_at` yang baru disimpan (UTC) |
+| `changeType` | `contract.created` atau `contract.updated` |
+
+Peristiwa dikirim untuk: kontrak dibuat lewat simpan biasa, impor YAML, kontrak
+diubah admin, dan perubahan pengajuan yang disetujui. Pengajuan yang baru
+dibuat, ditolak, atau belum mencapai konsensus tidak mengirim webhook. Contoh
+kontrak bawaan yang diimpor lewat `/setup` juga **tidak** mengirim webhook
+karena merupakan data contoh instalasi awal.
+
+### Header dan pemeriksaan tanda tangan
+
+Setiap permintaan adalah `POST` dengan header:
+
+| Header | Nilai |
+|---|---|
+| `Content-Type` | `application/json` |
+| `User-Agent` | `BeeScout-Webhook` |
+| `X-BeeScout-Event` | `<changeType>` |
+| `X-BeeScout-Delivery` | `<eventId>` |
+| `X-BeeScout-Signature` | `sha256=<hex HMAC-SHA256 atas byte body>` |
+
+Tanda tangan dihitung atas **byte body mentah** dengan kunci `WEBHOOK_SECRET`.
+Periksa tanda tangan sebelum mengurai JSON — jangan mengurai lalu menyusun
+ulang JSON karena urutan/spasi bisa berubah. Contoh Python:
+
+```python
+import hashlib
+import hmac
+import json
+
+
+def verify_and_parse(raw_body: bytes, signature_header: str, secret: str) -> dict:
+    expected = "sha256=" + hmac.new(
+        secret.encode("utf-8"), raw_body, hashlib.sha256
+    ).hexdigest()
+    if not hmac.compare_digest(expected, signature_header or ""):
+        raise ValueError("Tanda tangan webhook tidak cocok")
+    return json.loads(raw_body.decode("utf-8"))
+```
+
+Gunakan `raw_body` yang belum diubah dari framework Anda (mis. `await
+request.body()` pada FastAPI/Starlette, atau `request.get_data()` pada Flask)
+dan bandingkan dengan `hmac.compare_digest`.
+
+### Jadwal coba ulang
+
+- Berhasil hanya bila penerima menjawab status HTTP `2xx`.
+- Jawaban `3xx` (termasuk redirect) dianggap gagal dan **tidak diikuti**.
+- Timeout pengiriman 5 detik. Penerima yang lambat tidak menahan penyimpanan
+  kontrak di BeeScout.
+- Paling banyak **6 percobaan** total. Jeda sesudah kegagalan ke-1 sampai ke-5:
+  10 detik, 1 menit, 5 menit, 30 menit, lalu 2 jam. Sesudah kegagalan ke-6,
+  pesan ditandai gagal dan berhenti dicoba.
+- Antrean disimpan di database, jadi pesan tetap terkirim setelah backend
+  restart. Pesan terkirim/gagal disimpan sekitar 30 hari lalu dihapus otomatis.
+
+### Yang perlu diingat di sisi penerima
+
+- **Pesan bisa datang lebih dari sekali** (mis. percobaan ulang setelah waktu
+  habis tetapi penerima sebenarnya sudah memprosesnya). Saring dengan
+  `eventId`, mis. simpan `eventId` yang sudah diproses.
+- **Urutan tidak dijamin.** Bandingkan `updatedAt` dan hanya proses nilai yang
+  lebih baru.
+- **Pesan hanya pemberitahuan.** Isi kontrak tidak ikut dikirim; ambil data
+  terbaru lewat `GET /api/contracts/{id}`.
+- Tetap jalankan sinkron berkala dengan `updatedSince` (bagian 6) sebagai
+  jaring pengaman bila ada pesan yang terlewat.
+- `contract.deleted` dan `contract.published` **belum ada** — BeeScout belum
+  memiliki kedua peristiwa itu. Untuk mendeteksi penghapusan, bandingkan daftar
+  `id` hasil sinkron penuh secara berkala.
