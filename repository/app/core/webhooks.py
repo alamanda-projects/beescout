@@ -15,7 +15,9 @@ import http.client
 import json
 import logging
 import os
+import socket
 import ssl
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import timedelta
@@ -40,6 +42,9 @@ LEASE_SECONDS = 60
 EXPIRE_DAYS = 30
 POLL_INTERVAL_SECONDS = 2.0
 HTTP_TIMEOUT_SECONDS = 5
+# Batas keras total di dalam _send_request: socket diputus paksa walau penerima
+# terus meneteskan byte sehingga timeout per-baca 5 detik tidak pernah tercapai.
+REQUEST_HARD_TIMEOUT_SECONDS = 10
 TOTAL_TIMEOUT_SECONDS = 15
 DELIVERY_CONCURRENCY = 2
 
@@ -83,6 +88,14 @@ def validate_webhook_config(url, secret) -> tuple[bool, str]:
         return False, (
             "Webhook dimatikan: WEBHOOK_URL memuat spasi atau karakter kontrol. "
             "Perbaiki WEBHOOK_URL tanpa spasi/karakter kontrol, atau kosongkan "
+            "WEBHOOK_URL untuk mematikan webhook."
+        )
+
+    if any(ord(ch) > 127 for ch in raw_url):
+        return False, (
+            "Webhook dimatikan: WEBHOOK_URL memuat karakter non-ASCII. "
+            "http.client tidak bisa mengirim URL seperti itu; pakai nama host "
+            "punycode dan path ber-ASCII/percent-encoded, atau kosongkan "
             "WEBHOOK_URL untuk mematikan webhook."
         )
 
@@ -223,7 +236,32 @@ def _send_request(url: str, secret: str, event_id: str, change_type: str, body) 
             timeout=HTTP_TIMEOUT_SECONDS,
         )
 
+    timed_out = threading.Event()
+    sock_ref = {}
+    timer = None
+
+    def _abort():
+        timed_out.set()
+        sock = sock_ref.get("sock") or getattr(conn, "sock", None)
+        if sock is None:
+            return
+        try:
+            sock.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+        try:
+            sock.close()
+        except OSError:
+            pass
+
     try:
+        conn.connect()
+        # http.client dapat melepas conn.sock; pegang referensi socket sendiri
+        # supaya Timer tetap bisa memutus koneksi yang sedang dipegang getresponse.
+        sock_ref["sock"] = conn.sock
+        timer = threading.Timer(REQUEST_HARD_TIMEOUT_SECONDS, _abort)
+        timer.daemon = True
+        timer.start()
         conn.request(
             "POST",
             path,
@@ -231,9 +269,21 @@ def _send_request(url: str, secret: str, event_id: str, change_type: str, body) 
             headers=_build_headers(secret, event_id, change_type, body_bytes),
         )
         response = conn.getresponse()
+        if timed_out.is_set():
+            raise TimeoutError(
+                f"Pengiriman webhook melewati batas total {REQUEST_HARD_TIMEOUT_SECONDS} detik."
+            )
         # Sengaja tidak membaca body jawaban; koneksi selalu ditutup di finally.
         return response.status
+    except Exception:
+        if timed_out.is_set():
+            raise TimeoutError(
+                f"Pengiriman webhook melewati batas total {REQUEST_HARD_TIMEOUT_SECONDS} detik."
+            ) from None
+        raise
     finally:
+        if timer is not None:
+            timer.cancel()
         try:
             conn.close()
         except Exception:
@@ -387,6 +437,7 @@ async def _deliver_claimed(col, doc, now) -> None:
         attempts = 1
 
     last_error: Optional[str] = None
+    status = None
     try:
         status = await send_webhook(
             _config.url,
@@ -395,22 +446,31 @@ async def _deliver_claimed(col, doc, now) -> None:
             str(change_type or ""),
             body,
         )
-        if 200 <= status < 300:
-            await col.update_one(
-                {"eventId": event_id, "attempts": attempts},
-                {
-                    "$set": {
-                        "status": "sent",
-                        "finished_at": now,
-                        "expire_at": now + timedelta(days=EXPIRE_DAYS),
-                        "last_error": None,
-                    }
-                },
-            )
-            return
-        last_error = f"HTTP {status}"
     except Exception as exc:
         last_error = type(exc).__name__ or "Error"
+
+    # Waktu selesai pengiriman dipakai untuk semua cap waktu & jeda coba ulang:
+    # jeda 10 detik harus dihitung sejak kegagalan, bukan sejak klaim.
+    completed_at = utc_now_dt()
+
+    if status is not None and 200 <= status < 300:
+        # Di luar try: kegagalan DB sesaat dibiarkan naik ke loop pekerja dan
+        # diambil ulang setelah sewa habis, bukan dicatat sebagai gagal kirim.
+        await col.update_one(
+            {"eventId": event_id, "attempts": attempts},
+            {
+                "$set": {
+                    "status": "sent",
+                    "finished_at": completed_at,
+                    "expire_at": completed_at + timedelta(days=EXPIRE_DAYS),
+                    "last_error": None,
+                }
+            },
+        )
+        return
+
+    if status is not None:
+        last_error = f"HTTP {status}"
 
     if attempts >= MAX_ATTEMPTS:
         await col.update_one(
@@ -418,8 +478,8 @@ async def _deliver_claimed(col, doc, now) -> None:
             {
                 "$set": {
                     "status": "failed",
-                    "finished_at": now,
-                    "expire_at": now + timedelta(days=EXPIRE_DAYS),
+                    "finished_at": completed_at,
+                    "expire_at": completed_at + timedelta(days=EXPIRE_DAYS),
                     "last_error": last_error,
                 }
             },
@@ -440,7 +500,7 @@ async def _deliver_claimed(col, doc, now) -> None:
         {"eventId": event_id, "attempts": attempts},
         {
             "$set": {
-                "next_attempt_at": now + timedelta(seconds=delay),
+                "next_attempt_at": completed_at + timedelta(seconds=delay),
                 "last_error": last_error,
             }
         },

@@ -393,7 +393,9 @@ setiap kali kontrak **dibuat** atau **diubah**. Fitur ini mati secara bawaan.
 
 ### Menyalakan
 
-Isi dua variabel di `.env` backend, lalu restart backend:
+Isi dua variabel di `.env` backend, lalu jalankan ulang backend dengan
+`docker compose up -d backend` (bukan `docker compose restart`, karena
+perintah itu tidak membaca ulang `.env`):
 
 ```dotenv
 WEBHOOK_URL=https://aplikasi-anda.example.com/webhook/beescout
@@ -401,7 +403,9 @@ WEBHOOK_SECRET=hasil_openssl_rand_hex_32
 ```
 
 Buat `WEBHOOK_SECRET` dengan `openssl rand -hex 32`. Bila `WEBHOOK_URL`
-kosong, fitur webhook mati dan tidak ada yang berubah. Bila `WEBHOOK_URL`
+kosong, fitur webhook mati dan tidak ada yang berubah: tidak ada pesan baru
+yang diantrekan. Pesan yang masih antre di database tetap tersimpan dan akan
+dikirim begitu `WEBHOOK_URL` dinyalakan lagi. Bila `WEBHOOK_URL`
 diisi tetapi `WEBHOOK_SECRET` kosong, atau URL bukan `http://`/`https://`,
 server tetap berjalan tetapi webhook dimatikan dan pesan peringatan dicetak
 sekali di log startup (`docker compose logs backend`). Pesan log tidak pernah
@@ -474,8 +478,10 @@ dan bandingkan dengan `hmac.compare_digest`.
 
 - Berhasil hanya bila penerima menjawab status HTTP `2xx`.
 - Jawaban `3xx` (termasuk redirect) dianggap gagal dan **tidak diikuti**.
-- Timeout pengiriman 5 detik. Penerima yang lambat tidak menahan penyimpanan
-  kontrak di BeeScout.
+- Timeout socket 5 detik dan batas total satu percobaan pengiriman 15 detik.
+  Penerima yang menggantung diputus setelah sekitar 10 detik sehingga antrean
+  tidak macet; penerima yang lambat tidak menahan penyimpanan kontrak di
+  BeeScout.
 - Paling banyak **6 percobaan** total. Jeda sesudah kegagalan ke-1 sampai ke-5:
   10 detik, 1 menit, 5 menit, 30 menit, lalu 2 jam. Sesudah kegagalan ke-6,
   pesan ditandai gagal dan berhenti dicoba.

@@ -42,6 +42,7 @@ from app.core.addon_loader import (
 )
 from app.core.timestamps import utc_now, parse_utc, format_utc
 from app.core import webhooks as _webhooks
+from app.core.webhooks import enqueue_contract_event
 from app.addons.converters.odcs import beescout_to_odcs_dict
 from app.core.generator import (
     cn_generator,
@@ -85,24 +86,6 @@ except ImportError:  # pragma: no cover - fallback bila LibYAML tidak tersedia
     from yaml import SafeLoader as _YamlSafeLoader
 
 logger = logging.getLogger("beescout")
-
-
-async def enqueue_contract_event(change_type: str, contract_id: str, version, updated_at):
-    """#147: antrekan pemberitahuan perubahan kontrak (webhook)."""
-    return await _webhooks.enqueue_contract_event(
-        change_type, contract_id, version, updated_at
-    )
-
-
-async def _queue_contract_event(change_type: str, contract_id: str, version, updated_at) -> None:
-    """Jaring pengaman: kegagalan antrean tidak boleh menggagalkan simpan."""
-    try:
-        await enqueue_contract_event(change_type, contract_id, version, updated_at)
-    except Exception:
-        logger.warning(
-            "Gagal mengantrekan peristiwa webhook untuk kontrak %s.",
-            contract_id,
-        )
 
 
 def _contract_metadata_version(contract_doc) -> Optional[str]:
@@ -1477,7 +1460,7 @@ async def insert_datacontract(
     except DuplicateKeyError:
         raise HTTPException(status_code=409, detail=dc_409)
 
-    await _queue_contract_event(
+    await enqueue_contract_event(
         "contract.created",
         payload.get("contract_number"),
         _contract_metadata_version(payload),
@@ -1607,7 +1590,7 @@ async def update_datacontract(
             {"contract_number": contract_number},
             {"$set": payload}
         )
-        await _queue_contract_event(
+        await enqueue_contract_event(
             "contract.updated",
             contract_number,
             _contract_metadata_version(payload),
@@ -3198,7 +3181,7 @@ async def import_yaml_contract(
         )
 
     await dccollection.insert_one(data)
-    await _queue_contract_event(
+    await enqueue_contract_event(
         "contract.created",
         data["contract_number"],
         _contract_metadata_version(data),
@@ -3378,7 +3361,7 @@ async def vote_approval(
                 {"contract_number": record.get("contract_number")},
                 {"$set": changes},
             )
-            await _queue_contract_event(
+            await enqueue_contract_event(
                 "contract.updated",
                 record.get("contract_number"),
                 _contract_metadata_version(changes),

@@ -17,8 +17,10 @@ import hmac
 import io
 import json
 import logging
+import socket
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from types import SimpleNamespace
@@ -101,6 +103,73 @@ class _LocalServer:
         self.thread.join(timeout=2)
 
 
+class _DripServer:
+    """Server TCP yang meneteskan satu byte header secara berkala.
+
+    Setiap byte mengatur ulang timeout socket pembaca, sehingga penerima
+    seperti ini bisa menahan pengiriman jauh melewati HTTP_TIMEOUT_SECONDS.
+    """
+
+    def __init__(self, interval=0.05):
+        self.sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self.sock.bind(("127.0.0.1", 0))
+        self.sock.listen(5)
+        self.sock.settimeout(0.1)
+        self.interval = interval
+        self.stop = threading.Event()
+        self.connections = []
+        self.thread = threading.Thread(target=self._serve, daemon=True)
+
+    @property
+    def url(self):
+        host, port = self.sock.getsockname()
+        return f"http://{host}:{port}"
+
+    def _serve(self):
+        while not self.stop.is_set():
+            try:
+                conn, _ = self.sock.accept()
+            except socket.timeout:
+                continue
+            except OSError:
+                break
+            self.connections.append(conn)
+            threading.Thread(target=self._drip, args=(conn,), daemon=True).start()
+
+    def _drip(self, conn):
+        payload = (
+            b"HTTP/1.1 200 OK\r\n"
+            b"Content-Type: text/plain\r\n"
+            b"Content-Length: 100000\r\n\r\n"
+        )
+        try:
+            index = 0
+            while not self.stop.is_set():
+                conn.sendall(payload[index % len(payload)].to_bytes(1, "big"))
+                index += 1
+                self.stop.wait(self.interval)
+        except OSError:
+            pass
+
+    def __enter__(self):
+        self.thread.start()
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        self.stop.set()
+        try:
+            self.sock.close()
+        except OSError:
+            pass
+        for conn in self.connections:
+            try:
+                conn.close()
+            except OSError:
+                pass
+        self.thread.join(timeout=2)
+
+
 # ── Konfigurasi & data emas ──────────────────────────────────────────────────
 
 
@@ -142,6 +211,23 @@ def test_M5_N3_invalid_config_off_with_clear_message(url, secret, expected_word)
     assert "/hook" not in message
     assert "token=" not in message
     assert "RAHASIA" not in message
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://example.com/é/masuk",
+        "http://éxample.com/hook",
+        "http://example.com/hook?q=日本",
+    ],
+)
+def test_M5_R2_validate_rejects_non_ascii_url(url):
+    active, message = wh.validate_webhook_config(url, "SECRET-UJI")
+    assert active is False
+    assert "non-ASCII" in message
+    assert "WEBHOOK_URL" in message
+    assert "SECRET-UJI" not in message
+    assert "/hook" not in message
 
 
 @pytest.mark.parametrize(
@@ -266,6 +352,40 @@ async def test_M5_N1_slow_receiver_times_out(monkeypatch):
                 "{}",
             )
     assert type(excinfo.value).__name__ in ("TimeoutError", "socket.timeout")
+
+
+@pytest.mark.asyncio
+async def test_M5_R1_drip_receiver_is_aborted_and_executor_freed(monkeypatch):
+    monkeypatch.setattr(wh, "REQUEST_HARD_TIMEOUT_SECONDS", 0.25)
+    monkeypatch.setattr(wh, "TOTAL_TIMEOUT_SECONDS", 2)
+    executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="tes-webhook")
+    monkeypatch.setattr(wh, "_executor", executor)
+    try:
+        with _DripServer(interval=0.05) as drip, _LocalServer(status=200) as ok:
+            started = time.monotonic()
+            with pytest.raises(TimeoutError):
+                await wh.send_webhook(
+                    drip.url + "/hook",
+                    "rahasia-uji",
+                    "EVT-DRIP",
+                    "contract.created",
+                    "{}",
+                )
+            elapsed = time.monotonic() - started
+            assert elapsed < 1.5
+
+            # Thread executor sudah bebas: penerima normal berikutnya berhasil.
+            status = await wh.send_webhook(
+                ok.url + "/hook",
+                "rahasia-uji",
+                "EVT-OK",
+                "contract.created",
+                "{}",
+            )
+            assert status == 200
+            assert len(ok.requests) == 1
+    finally:
+        executor.shutdown(wait=False, cancel_futures=True)
 
 
 # ── Antrean & worker ─────────────────────────────────────────────────────────
@@ -445,6 +565,7 @@ async def test_M5_L3_retry_schedule_same_event_and_body_stops_after_six(monkeypa
     monkeypatch.setattr(wh, "send_webhook", fake_send)
     expected_delays = [10, 60, 300, 1800, 7200]
     now = base
+    monkeypatch.setattr(wh, "utc_now_dt", lambda: now)
 
     with caplog.at_level(logging.WARNING, logger="uvicorn.error"):
         for index, delay in enumerate(expected_delays, start=1):
@@ -487,6 +608,7 @@ async def test_M5_P2_fail_twice_then_200_marks_sent_with_same_event(monkeypatch)
 
     monkeypatch.setattr(wh, "send_webhook", fake_send)
     now = base
+    monkeypatch.setattr(wh, "utc_now_dt", lambda: now)
     for _ in range(3):
         assert await wh.process_webhook_once(now=now, collection=fake) is True
         now = fake.docs[0]["next_attempt_at"]
@@ -499,6 +621,117 @@ async def test_M5_P2_fail_twice_then_200_marks_sent_with_same_event(monkeypatch)
     assert doc["expire_at"] == doc["finished_at"] + timedelta(days=30)
     assert len({c[0] for c in calls}) == 1
     assert len({c[1] for c in calls}) == 1
+
+
+@pytest.mark.asyncio
+async def test_M5_R2_retry_delay_counted_from_completion(monkeypatch):
+    _activate()
+    base = datetime(2026, 1, 1, 0, 0, 0)
+    completion = base + timedelta(seconds=4)
+    fake = FakeWebhookCollection([_pending_doc(next_attempt_at=base - timedelta(seconds=1))])
+
+    async def fake_send(url, secret, event_id, change_type, body):
+        return 500
+
+    monkeypatch.setattr(wh, "send_webhook", fake_send)
+    monkeypatch.setattr(wh, "utc_now_dt", lambda: completion)
+
+    assert await wh.process_webhook_once(now=base, collection=fake) is True
+    doc = fake.docs[0]
+    assert doc["next_attempt_at"] == completion + timedelta(seconds=10)
+
+
+@pytest.mark.asyncio
+async def test_M5_R2_final_failure_timestamps_counted_from_completion(monkeypatch):
+    _activate()
+    base = datetime(2026, 1, 1, 0, 0, 0)
+    completion = base + timedelta(seconds=4)
+    fake = FakeWebhookCollection([
+        _pending_doc(attempts=5, next_attempt_at=base - timedelta(seconds=1))
+    ])
+
+    async def fake_send(url, secret, event_id, change_type, body):
+        return 500
+
+    monkeypatch.setattr(wh, "send_webhook", fake_send)
+    monkeypatch.setattr(wh, "utc_now_dt", lambda: completion)
+
+    assert await wh.process_webhook_once(now=base, collection=fake) is True
+    doc = fake.docs[0]
+    assert doc["status"] == "failed"
+    assert doc["attempts"] == 6
+    assert doc["finished_at"] == completion
+    assert doc["expire_at"] == completion + timedelta(days=30)
+
+
+class _FailingSentUpdateCollection(FakeWebhookCollection):
+    def __init__(self, docs=None, fail_times=1):
+        super().__init__(docs=docs)
+        self.fail_times = fail_times
+        self.sent_update_attempts = 0
+
+    async def update_one(self, flt, update):
+        if update.get("$set", {}).get("status") == "sent":
+            self.sent_update_attempts += 1
+            if self.sent_update_attempts <= self.fail_times:
+                raise RuntimeError("db putus sebentar")
+        return await super().update_one(flt, update)
+
+
+@pytest.mark.asyncio
+async def test_M5_R2_db_failure_after_200_is_not_recorded_as_delivery_failure(monkeypatch):
+    _activate()
+    base = datetime(2026, 1, 1, 0, 0, 0)
+    fake = _FailingSentUpdateCollection([
+        _pending_doc(attempts=5, next_attempt_at=base - timedelta(seconds=1))
+    ])
+
+    async def fake_send(url, secret, event_id, change_type, body):
+        return 200
+
+    monkeypatch.setattr(wh, "send_webhook", fake_send)
+    monkeypatch.setattr(wh, "utc_now_dt", lambda: base + timedelta(seconds=1))
+
+    with pytest.raises(RuntimeError):
+        await wh.process_webhook_once(now=base, collection=fake)
+
+    doc = fake.docs[0]
+    assert doc["status"] == "pending"
+    assert doc["attempts"] == 6
+    assert doc["last_error"] is None
+    assert doc["finished_at"] is None
+    assert doc["next_attempt_at"] == base + timedelta(seconds=60)
+
+
+@pytest.mark.asyncio
+async def test_M5_R2_db_failure_after_200_retried_after_lease(monkeypatch):
+    _activate()
+    base = datetime(2026, 1, 1, 0, 0, 0)
+    completion = base + timedelta(seconds=1)
+    fake = _FailingSentUpdateCollection([
+        _pending_doc(next_attempt_at=base - timedelta(seconds=1))
+    ])
+
+    async def fake_send(url, secret, event_id, change_type, body):
+        return 200
+
+    monkeypatch.setattr(wh, "send_webhook", fake_send)
+    monkeypatch.setattr(wh, "utc_now_dt", lambda: completion)
+
+    with pytest.raises(RuntimeError):
+        await wh.process_webhook_once(now=base, collection=fake)
+    doc = fake.docs[0]
+    assert doc["status"] == "pending"
+    assert doc["attempts"] == 1
+    assert doc["next_attempt_at"] == base + timedelta(seconds=60)
+
+    retry_time = base + timedelta(seconds=60)
+    assert await wh.process_webhook_once(now=retry_time, collection=fake) is True
+    doc = fake.docs[0]
+    assert doc["status"] == "sent"
+    assert doc["attempts"] == 2
+    assert doc["finished_at"] == completion
+    assert doc["expire_at"] == completion + timedelta(days=30)
 
 
 @pytest.mark.asyncio
@@ -908,22 +1141,32 @@ async def test_M5_L1_setup_sample_contracts_do_not_enqueue(client):
 
 
 @pytest.mark.asyncio
-async def test_M5_N1_enqueue_failure_keeps_add_success(client, auth_bypass):
-    ac, mocks = client
-    mocks["dgr"].find_one.return_value = None
-    with patch(
-        "app.main.enqueue_contract_event",
-        new_callable=AsyncMock,
-        side_effect=RuntimeError("antrean mati"),
-    ):
-        res = await ac.post("/datacontract/add", json=_base_contract())
-    assert res.status_code == 200, res.text
-    mocks["dgr"].insert_one.assert_awaited_once()
+async def test_M5_R2_main_imports_enqueue_directly_without_wrappers():
+    import app.main as main_module
+
+    assert main_module.enqueue_contract_event is wh.enqueue_contract_event
+    assert not hasattr(main_module, "_queue_contract_event")
 
 
 @pytest.mark.asyncio
-async def test_M5_N1_enqueue_failure_does_not_rollback_vote_apply(client, auth_bypass):
+async def test_M5_N1_enqueue_failure_keeps_add_success(client, auth_bypass, monkeypatch):
     ac, mocks = client
+    _activate()
+    fail = FakeWebhookCollection(fail_insert=True)
+    monkeypatch.setattr(wh, "whcollection", fail)
+    mocks["dgr"].find_one.return_value = None
+    res = await ac.post("/datacontract/add", json=_base_contract())
+    assert res.status_code == 200, res.text
+    mocks["dgr"].insert_one.assert_awaited_once()
+    assert fail.inserted == []
+
+
+@pytest.mark.asyncio
+async def test_M5_N1_enqueue_failure_does_not_rollback_vote_apply(client, auth_bypass, monkeypatch):
+    ac, mocks = client
+    _activate()
+    fail = FakeWebhookCollection(fail_insert=True)
+    monkeypatch.setattr(wh, "whcollection", fail)
     existing = _approval_contract_change()
     updated = {
         **existing,
@@ -933,17 +1176,13 @@ async def test_M5_N1_enqueue_failure_does_not_rollback_vote_apply(client, auth_b
     mocks["apr"].update_one = AsyncMock(return_value=MagicMock(modified_count=1))
     mocks["dgr"].update_one = AsyncMock(return_value=MagicMock(modified_count=1))
 
-    with patch(
-        "app.main.enqueue_contract_event",
-        new_callable=AsyncMock,
-        side_effect=RuntimeError("antrean mati"),
-    ):
-        res = await ac.post(
-            "/approval/APR1/vote",
-            json={"vote": "approved"},
-            headers={"x-test-user": "siti"},
-        )
+    res = await ac.post(
+        "/approval/APR1/vote",
+        json={"vote": "approved"},
+        headers={"x-test-user": "siti"},
+    )
     assert res.status_code == 200, res.text
+    assert fail.inserted == []
     # Hanya push vote + klaim status; tidak ada update rollback ke pending.
     assert mocks["apr"].update_one.await_count == 2
     mocks["dgr"].update_one.assert_awaited_once()
