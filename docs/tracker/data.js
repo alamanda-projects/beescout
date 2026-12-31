@@ -184,13 +184,13 @@ window.TRACKER = {
       "id": "T05",
       "milestone": "M3",
       "title": "Pengerasan sesi di browser",
-      "status": "dikerjakan",
+      "status": "review",
       "priority": "P0",
       "refs": [
         "https://github.com/alamanda-projects/beescout/security/advisories/GHSA-jfph-7v8p-w29h"
       ],
       "branch": "fix/browser-session-hardening",
-      "pr": null,
+      "pr": 191,
       "depends": [],
       "private": true,
       "plan": [
@@ -522,6 +522,11 @@ window.TRACKER = {
       "date": "2026-12-31",
       "who": "Claude + opencode (DeepSeek V4.1 Flash)",
       "text": "M1 selesai ditulis dan diverifikasi, PR #190 terbuka."
+    },
+    {
+      "date": "2026-12-31",
+      "who": "Claude + opencode (DeepSeek V4.1 Flash)",
+      "text": "M3 diverifikasi di browser, PR #191 terbuka."
     }
   ]
 };
