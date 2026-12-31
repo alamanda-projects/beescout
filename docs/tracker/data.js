@@ -1,7 +1,7 @@
 // Sumber data tracker. Isinya harus JSON valid setelah "=". Panduan: README.md di folder ini.
 window.TRACKER = {
   "project": "BeeScout",
-  "updated": "2026-12-31",
+  "updated": "2026-12-31 14:32",
   "goal": "Menutup semua temuan QA 31 Desember 2026, lalu membuktikannya dengan QA ulang sebelum rilis pertama.",
   "baseline": {
     "commit": "90efb40",
@@ -223,7 +223,7 @@ window.TRACKER = {
         "Kriteria di advisory terpenuhi"
       ],
       "notes": "Satu PR dengan T07.",
-      "updated": "2026-12-31"
+      "updated": "2026-12-31 14:32"
     },
     {
       "id": "T07",
@@ -248,18 +248,18 @@ window.TRACKER = {
         "/datacontract/filter tetap 200 walau ada satu dokumen rusak"
       ],
       "notes": "",
-      "updated": "2026-12-31"
+      "updated": "2026-12-31 14:32"
     },
     {
       "id": "T08",
       "milestone": "M5",
       "title": "Kontrak dengan nilai tidak valid tersimpan",
-      "status": "siap",
+      "status": "dikerjakan",
       "priority": "P1",
       "refs": [
         184
       ],
-      "branch": "",
+      "branch": "fix/184-contract-value-rules",
       "pr": null,
       "depends": [
         "T07"
@@ -274,19 +274,19 @@ window.TRACKER = {
         "Kontrak lama tetap bisa dibaca"
       ],
       "notes": "Ikuti keputusan D1 dan D2.",
-      "updated": "2026-12-31"
+      "updated": "2026-12-31 14:32"
     },
     {
       "id": "T09",
       "milestone": "M5",
       "title": "Vote approval sembarang dan ganda",
-      "status": "dikerjakan",
+      "status": "review",
       "priority": "P1",
       "refs": [
         186
       ],
       "branch": "fix/186-187-approval-catalog",
-      "pr": null,
+      "pr": 193,
       "depends": [],
       "private": false,
       "plan": [
@@ -300,19 +300,19 @@ window.TRACKER = {
         "Rule masuk katalog sekali"
       ],
       "notes": "",
-      "updated": "2026-12-31"
+      "updated": "2026-12-31 14:32"
     },
     {
       "id": "T10",
       "milestone": "M5",
       "title": "Kode rule katalog tidak divalidasi",
-      "status": "dikerjakan",
+      "status": "review",
       "priority": "P2",
       "refs": [
         187
       ],
       "branch": "fix/186-187-approval-catalog",
-      "pr": null,
+      "pr": 193,
       "depends": [],
       "private": false,
       "plan": [
@@ -323,7 +323,7 @@ window.TRACKER = {
         "Kode kosong, berspasi, atau berisi / dijawab 422"
       ],
       "notes": "Satu PR dengan T09.",
-      "updated": "2026-12-31"
+      "updated": "2026-12-31 14:32"
     },
     {
       "id": "T11",
@@ -347,7 +347,7 @@ window.TRACKER = {
         "Private key tidak tertimpa"
       ],
       "notes": "",
-      "updated": "2026-12-31"
+      "updated": "2026-12-31 14:32"
     },
     {
       "id": "T12",
@@ -370,7 +370,7 @@ window.TRACKER = {
         "Status benar di zona WIB"
       ],
       "notes": "",
-      "updated": "2026-12-31"
+      "updated": "2026-12-31 14:32"
     },
     {
       "id": "T13",
@@ -393,18 +393,18 @@ window.TRACKER = {
         "POST membuat key, GET dijawab 405"
       ],
       "notes": "Ikuti keputusan D3.",
-      "updated": "2026-12-31"
+      "updated": "2026-12-31 14:32"
     },
     {
       "id": "T14",
       "milestone": "M7",
       "title": "UI menawarkan aksi yang ditolak dan pesan keliru",
-      "status": "siap",
+      "status": "dikerjakan",
       "priority": "P2",
       "refs": [
         188
       ],
-      "branch": "",
+      "branch": "fix/188-ui-clarity",
       "pr": null,
       "depends": [],
       "private": false,
@@ -417,18 +417,18 @@ window.TRACKER = {
         "Tidak ada tombol yang pasti berujung 403"
       ],
       "notes": "",
-      "updated": "2026-12-31"
+      "updated": "2026-12-31 14:32"
     },
     {
       "id": "T15",
       "milestone": "M8",
       "title": "Audit dan pembaruan dependency",
-      "status": "siap",
+      "status": "dikerjakan",
       "priority": "P0",
       "refs": [
         179
       ],
-      "branch": "",
+      "branch": "chore/179-dependencies",
       "pr": null,
       "depends": [],
       "private": false,
@@ -443,7 +443,7 @@ window.TRACKER = {
         "Kedua frontend tetap build"
       ],
       "notes": "Wajib sebelum rilis.",
-      "updated": "2026-12-31"
+      "updated": "2026-12-31 14:32"
     },
     {
       "id": "T16",

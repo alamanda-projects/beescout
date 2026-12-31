@@ -54,17 +54,19 @@ dialog ul{margin:0;padding-left:20px}.close{position:absolute;top:14px;right:14p
 <div class="wrap">
 <header><h1>Tracker BeeScout</h1><p class="mute" id="goal"></p></header>
 <div class="next" id="next"></div>
+<div id="live" aria-live="polite"></div>
 <div class="bar" id="bar"></div><div class="legend" id="legend"></div>
 <nav role="tablist" id="tabs">
 <button role="tab" data-v="ringkasan">Ringkasan</button><button role="tab" data-v="mindmap">Mindmap</button><button role="tab" data-v="kanban">Kanban</button><button role="tab" data-v="catatan">Catatan</button>
 </nav>
 <section id="v-ringkasan"><div id="miles"></div><h2>Keputusan</h2><div id="decs"></div></section>
 <section id="v-mindmap" hidden><p class="mute" style="margin-bottom:12px">Klik milestone untuk membuka atau menutup cabangnya. Klik task untuk rinciannya.</p><div class="map" id="map"></div></section>
-<section id="v-kanban" hidden><div class="filter"><label for="fms">Milestone</label><select id="fms"><option value="">Semua</option></select><span class="mute">Status diubah lewat <code>data.js</code>, bukan di halaman ini.</span></div><div class="board" id="board"></div></section>
+<section id="v-kanban" hidden><div class="filter"><label for="fms">Milestone</label><select id="fms"><option value="">Semua</option></select><span class="mute">Status diubah lewat <code>scripts/tracker.py</code>, bukan di halaman ini.</span></div><div class="board" id="board"></div></section>
 <section id="v-catatan" hidden><div id="log"></div></section>
 </div>
 <dialog id="dlg" aria-labelledby="dt"><button class="close" aria-label="Tutup">×</button><div id="dbody"></div></dialog>
 <script src="data.js"></script>
+<script src="live.js"></script>
 <script>
 const $=id=>document.getElementById(id),REPO='https://github.com/alamanda-projects/beescout/';
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -76,6 +78,8 @@ function init(){
  const seg=a=>ST.slice().reverse().map(([s])=>{const n=a.filter(t=>t.status===s).length;return n&&s!=='backlog'&&s!=='siap'?`<i style="flex:${n};background:var(--${s})"></i>`:n?`<i style="flex:${n}"></i>`:''}).join('');
  $('goal').textContent=D.goal;
  $('next').innerHTML=`<b>Berikutnya:</b> ${esc(D.next)}<div class="meta">Diperbarui ${esc(D.updated)}. QA awal: ${D.baseline.passed} dari ${D.baseline.scenarios} skenario lulus${D.retest?`. QA ulang: ${D.retest.passed} dari ${D.retest.scenarios} lulus`:''}.</div>`;
+ const L=window.LIVE,ago=s=>{const m=Math.max(0,Math.round((Date.now()-new Date(s))/6e4));return m<60?`${m} menit`:`${Math.floor(m/60)} jam ${m%60} menit`};
+ if(L)$('live').innerHTML=`<h2>Sedang berjalan</h2>`+(L.running.map(r=>`<div class="dec"><strong style="--c:var(--dikerjakan)"><i class="dot"></i>${r.tasks.map(i=>esc(i+' '+(T.find(t=>t.id===i)?.title??''))).join('; ')}</strong><p>${esc(r.text)}</p><div class="meta"><span>${esc(r.who)}</span><span>Sudah ${ago(r.since)}</span></div></div>`).join('')||'<p class="mute">Tidak ada pekerjaan yang berjalan saat ini.</p>')+(L.recent.length?`<p class="mute">Terakhir: ${esc(L.recent[0].tasks.join(', '))}, ${esc(L.recent[0].text)} (${esc(L.recent[0].at)})</p>`:'');
  $('bar').innerHTML=seg(T);
  $('legend').innerHTML=`<strong>${done(T)} dari ${T.length} task selesai</strong>`+ST.map(([s,l])=>`<span style="--c:var(--${s})"><i class="dot"></i>${l} ${T.filter(t=>t.status===s).length}</span>`).join('');
  $('miles').innerHTML=D.milestones.map(m=>{const a=of(m);return `<div class="ms-row"><div class="id">${m.id}</div><div><strong>${esc(m.title)}</strong><p class="mute">${esc(m.goal)}</p></div><div><div class="bar">${seg(a)}</div><span class="mute">${done(a)} dari ${a.length} selesai</span></div></div>`}).join('');
@@ -85,7 +89,7 @@ function init(){
  $('fms').innerHTML+=D.milestones.map(m=>`<option value="${m.id}">${m.id} ${esc(m.title)}</option>`).join('');
  const board=()=>{const f=$('fms').value;$('board').innerHTML=ST.map(([s,l])=>{const a=T.filter(t=>t.status===s&&(!f||t.milestone===f)).sort((x,y)=>x.priority.localeCompare(y.priority));
   return `<div class="col" style="--c:var(--${s})"><h3><i class="dot"></i><span>${l}</span><span>${a.length}</span></h3>${a.map(t=>`<button class="card" data-t="${t.id}"><div class="t">${esc(t.title)}</div><div class="meta"><span class="${t.priority==='P0'?'p0':''}">${t.priority}</span><span>${t.id}</span><span>${t.milestone}</span>${t.pr?`<span>PR #${t.pr}</span>`:''}${t.private?'<span>Privat</span>':''}</div></button>`).join('')}</div>`}).join('')};
- $('fms').onchange=board;board();
+ $('fms').value=sessionStorage.fms||'';$('fms').onchange=()=>{sessionStorage.fms=$('fms').value;board()};board();
  // mindmap
  const shut=new Set();
  const msColor=a=>{const s=a.map(t=>t.status);return a.length&&s.every(x=>x==='selesai')?'selesai':['dikerjakan','review','terblokir','siap'].find(x=>s.includes(x))||'backlog'};
@@ -114,8 +118,8 @@ function init(){
 }
 </script>
 <script>
-// Muat ulang tiap 30 detik saat tab terlihat, supaya perubahan data.js langsung tampak.
-setInterval(() => { if (!document.hidden) location.reload() }, 30000)
+// Muat ulang tiap 15 detik supaya perubahan langsung tampak. Ditunda saat rincian task terbuka.
+setInterval(() => { if (!document.hidden && !$('dlg').open) location.reload() }, 15000)
 </script>
 </body>
 </html>

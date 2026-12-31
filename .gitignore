@@ -192,3 +192,7 @@ dataguard-repository/data/
 # Next.js auto-generated
 frontend-admin/next-env.d.ts
 frontend-user/next-env.d.ts
+
+# Status sesaat dashboard tracker (lokal)
+docs/tracker/live.js
+docs/tracker/.lock
