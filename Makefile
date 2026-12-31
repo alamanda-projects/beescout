@@ -181,7 +181,7 @@ test: test-backend test-fe-admin test-fe-user
 # FastAPI. Wajib dijalankan setiap kali ada perubahan endpoint (CLAUDE.md DoD).
 # Mount source app + scripts + docs ke container backend; tidak menyentuh DB.
 regen-postman:
-	docker compose run --rm --user root \
+	docker compose run --rm --no-deps --user root \
 		-v $(PWD)/repository/app:/work/app \
 		-v $(PWD)/repository/scripts:/work/scripts \
 		-v $(PWD)/docs:/work/docs \
