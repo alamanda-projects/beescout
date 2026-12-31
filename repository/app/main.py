@@ -1399,68 +1399,65 @@ async def update_datacontract(
             detail=f"Field SLA wajib diisi: {', '.join(_sla_u_missing)} (#102).",
         )
 
-    try:
-        payload = data.dict()
-        payload.pop("contract_number", None)
-        # #170: field milik server — body update tidak boleh menimpanya (klien
-        # tidak mengirimnya, jadi tanpa ini semua ter-set null).
-        for key in ("created_by", "approval_status", "pending_changes", "pending_by"):
-            payload.pop(key, None)
-        if "managers" not in data.model_fields_set:
-            payload.pop("managers", None)
+    payload = data.dict()
+    payload.pop("contract_number", None)
+    # #170: field milik server — body update tidak boleh menimpanya (klien
+    # tidak mengirimnya, jadi tanpa ini semua ter-set null).
+    for key in ("created_by", "approval_status", "pending_changes", "pending_by"):
+        payload.pop(key, None)
+    if "managers" not in data.model_fields_set:
+        payload.pop("managers", None)
 
-        if user_level in grplvladmin:
-            # admin/root: langsung terapkan perubahan
-            await dccollection.update_one(
-                {"contract_number": contract_number},
-                {"$set": payload}
-            )
-            return {"message": "Update Success"}
-        else:
-            # developer/user: simpan sebagai pending + buat approval record
-            # ADR-0004: approver diturunkan per peran (steward + producer + consumer)
-            # Sumber payload dipakai supaya stakeholder yang baru ditambahkan langsung
-            # ikut menjadi approver — bukan dari `existing` yang masih state lama.
-            contract_for_derivation = {"metadata": payload.get("metadata") or {}}
-            approvers_by_role, fallback_roles = await derive_approvers_by_role(
-                contract_for_derivation
-            )
-            approvers = sorted({u for users in approvers_by_role.values() for u in users})
+    if user_level in grplvladmin:
+        # admin/root: langsung terapkan perubahan
+        await dccollection.update_one(
+            {"contract_number": contract_number},
+            {"$set": payload}
+        )
+        return {"message": "Update Success"}
+    else:
+        # developer/user: simpan sebagai pending + buat approval record
+        # ADR-0004: approver diturunkan per peran (steward + producer + consumer)
+        # Sumber payload dipakai supaya stakeholder yang baru ditambahkan langsung
+        # ikut menjadi approver — bukan dari `existing` yang masih state lama.
+        contract_for_derivation = {"metadata": payload.get("metadata") or {}}
+        approvers_by_role, fallback_roles = await derive_approvers_by_role(
+            contract_for_derivation
+        )
+        approvers = sorted({u for users in approvers_by_role.values() for u in users})
 
-            from nanoid import generate
-            approval_id = generate(size=16)
+        from nanoid import generate
+        approval_id = generate(size=16)
 
-            approval_doc = {
+        approval_doc = {
+            "approval_id": approval_id,
+            "contract_number": contract_number,
+            "requested_by": username,
+            "proposed_changes": payload,
+            "approvers": approvers,
+            "approvers_by_role": approvers_by_role,
+            "fallback_roles": fallback_roles,
+            "votes": [],
+            "status": "pending",
+            "created_at": datetime.now().isoformat(),
+            "resolved_at": None,
+        }
+        await aprcollection.insert_one(approval_doc)
+
+        await dccollection.update_one(
+            {"contract_number": contract_number},
+            {"$set": {
+                "approval_status": "pending",
+                "pending_changes": payload,
+                "pending_by": username,
                 "approval_id": approval_id,
-                "contract_number": contract_number,
-                "requested_by": username,
-                "proposed_changes": payload,
-                "approvers": approvers,
-                "approvers_by_role": approvers_by_role,
-                "fallback_roles": fallback_roles,
-                "votes": [],
-                "status": "pending",
-                "created_at": datetime.now().isoformat(),
-                "resolved_at": None,
-            }
-            await aprcollection.insert_one(approval_doc)
-
-            await dccollection.update_one(
-                {"contract_number": contract_number},
-                {"$set": {
-                    "approval_status": "pending",
-                    "pending_changes": payload,
-                    "pending_by": username,
-                    "approval_id": approval_id,
-                }}
-            )
-            return {
-                "message": "Perubahan diajukan dan menunggu persetujuan pengelola kontrak.",
-                "approval_id": approval_id,
-                "approvers": approvers,
-            }
-    except Exception as e:
-        return {"error": str(e)}
+            }}
+        )
+        return {
+            "message": "Perubahan diajukan dan menunggu persetujuan pengelola kontrak.",
+            "approval_id": approval_id,
+            "approvers": approvers,
+        }
 
 
 @app.get("/datacontract/lists", tags=["datacontract"])

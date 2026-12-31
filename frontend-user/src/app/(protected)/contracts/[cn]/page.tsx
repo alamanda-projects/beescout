@@ -16,6 +16,7 @@ import { ArrowLeft, CheckCircle2, XCircle, Pencil, Download } from 'lucide-react
 import { toast } from 'sonner'
 import Link from 'next/link'
 import { formatDate } from '@/lib/utils'
+import { canEditContract } from '@/lib/permissions'
 import type { ModelColumn, Stakeholder, Consumer, ColumnSemantic } from '@/types/contract'
 import { getStakeholderRoleLabel } from '@/types/contract'
 import * as jsYaml from 'js-yaml'
@@ -120,9 +121,11 @@ export default function ContractDetailPage() {
           <div className="flex items-center gap-2">
             <Badge variant="secondary" className="capitalize text-sm px-3 py-1">{metadata?.type ?? '-'}</Badge>
             <ImportYamlButton context="detail" contractNumber={cn} userRole={user?.group_access as any} />
-            <Button asChild size="sm" variant="outline">
-              <Link href={`/contracts/${cn}/edit`}><Pencil size={14} className="mr-1.5" />Edit</Link>
-            </Button>
+            {canEditContract(user, contract) && (
+              <Button asChild size="sm" variant="outline">
+                <Link href={`/contracts/${cn}/edit`}><Pencil size={14} className="mr-1.5" />Edit</Link>
+              </Button>
+            )}
           </div>
         </div>
       </div>
