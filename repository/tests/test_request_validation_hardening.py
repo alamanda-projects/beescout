@@ -8,7 +8,36 @@ RecursionError. Keduanya dulu berakhir sebagai 500.
 import json
 
 import pytest
+import pytest_asyncio
+from httpx import AsyncClient, ASGITransport
+from unittest.mock import patch
 from pydantic import ValidationError
+
+
+@pytest_asyncio.fixture
+async def client_seeing_500(mock_collections):
+    """Client lokal yang membiarkan exception menjadi respons 500."""
+    for col in mock_collections.values():
+        col.reset_mock()
+        for attr in ("find_one", "find", "insert_one", "insert_many", "update_one", "delete_one", "count_documents"):
+            method = getattr(col, attr, None)
+            if method is not None:
+                method.side_effect = None
+                method.return_value = None
+    with (
+        patch("app.main.usrcollection", mock_collections["usr"]),
+        patch("app.main.dccollection", mock_collections["dgr"]),
+        patch("app.main.domcollection", mock_collections["dom"]),
+        patch("app.main.aprcollection", mock_collections["apr"]),
+        patch("app.core.verificator.usrcollection", mock_collections["usr"]),
+        patch("app.core.verificator.dccollection", mock_collections["dgr"]),
+    ):
+        from app.main import app
+        async with AsyncClient(
+            transport=ASGITransport(app=app, raise_app_exceptions=False),
+            base_url="http://test",
+        ) as ac:
+            yield ac, mock_collections
 
 
 @pytest.fixture(autouse=True)
@@ -72,8 +101,8 @@ def _base_contract():
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("raw_value", ["NaN", "Infinity", "-Infinity"])
-async def test_M0_R1_login_raw_non_finite_number_is_4xx(client, raw_value):
-    ac, _ = client
+async def test_M0_R1_login_raw_non_finite_number_is_4xx(client_seeing_500, raw_value):
+    ac, _ = client_seeing_500
     body = '{"username": %s, "password": "x"}' % raw_value
 
     res = await ac.post(
@@ -87,8 +116,8 @@ async def test_M0_R1_login_raw_non_finite_number_is_4xx(client, raw_value):
 
 
 @pytest.mark.asyncio
-async def test_M0_R1_login_deeply_nested_json_is_4xx(client):
-    ac, _ = client
+async def test_M0_R1_login_deeply_nested_json_is_4xx(client_seeing_500):
+    ac, _ = client_seeing_500
     depth = 5000
     body = '{"username": ' + "[" * depth + "]" * depth + ', "password": "x"}'
 
