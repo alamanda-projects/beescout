@@ -9,7 +9,7 @@ window.TRACKER = {
     "passed": 33,
     "failed": 50
   },
-  "next": "Tinjau PR #190 (akses dan login), lalu lanjutkan M2 sampai M5.",
+  "next": "Tinjau PR #190, #192, #191 sesuai urutan milestone. M4 dan M5 sedang dikerjakan.",
   "milestones": [
     {
       "id": "M0",
@@ -137,13 +137,13 @@ window.TRACKER = {
       "id": "T03",
       "milestone": "M2",
       "title": "Halaman Users putih saat mencari",
-      "status": "dikerjakan",
+      "status": "review",
       "priority": "P1",
       "refs": [
         183
       ],
       "branch": "fix/183-users-page",
-      "pr": null,
+      "pr": 192,
       "depends": [],
       "private": false,
       "plan": [
@@ -162,13 +162,13 @@ window.TRACKER = {
       "id": "T04",
       "milestone": "M2",
       "title": "Pengerasan daftar user",
-      "status": "dikerjakan",
+      "status": "review",
       "priority": "P2",
       "refs": [
         "https://github.com/alamanda-projects/beescout/security/advisories/GHSA-jvhc-r84p-4jr2"
       ],
       "branch": "fix/183-users-page",
-      "pr": null,
+      "pr": 192,
       "depends": [],
       "private": true,
       "plan": [
@@ -527,6 +527,11 @@ window.TRACKER = {
       "date": "2026-12-31",
       "who": "Claude + opencode (DeepSeek V4.1 Flash)",
       "text": "M3 diverifikasi di browser, PR #191 terbuka."
+    },
+    {
+      "date": "2026-12-31",
+      "who": "Claude + opencode (DeepSeek V4.1 Flash)",
+      "text": "M2 terbuka sebagai PR #192. Tinjauan M4 menemukan kasus ekstrem yang dikembalikan ke opencode."
     }
   ]
 };
