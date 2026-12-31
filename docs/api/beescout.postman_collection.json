@@ -151,9 +151,9 @@
           "response": []
         },
         {
-          "name": "GET /sakey/create — Create Sakey",
+          "name": "POST /sakey/create — Create Sakey",
           "request": {
-            "method": "GET",
+            "method": "POST",
             "header": [],
             "url": {
               "raw": "{{base_url}}/sakey/create",

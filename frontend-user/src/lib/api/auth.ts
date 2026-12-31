@@ -21,6 +21,6 @@ export async function getSAKeys(): Promise<{ sakeys: SAKey[] }> {
 }
 
 export async function createSAKey() {
-  const res = await apiClient.get('/sakey/create')
+  const res = await apiClient.post('/sakey/create')
   return res.data
 }
