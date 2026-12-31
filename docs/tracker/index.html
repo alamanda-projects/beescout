@@ -113,5 +113,9 @@ function init(){
  const h=location.hash.slice(1);tab(['ringkasan','mindmap','kanban','catatan'].includes(h)?h:'ringkasan');
 }
 </script>
+<script>
+// Muat ulang tiap 30 detik saat tab terlihat, supaya perubahan data.js langsung tampak.
+setInterval(() => { if (!document.hidden) location.reload() }, 30000)
+</script>
 </body>
 </html>
