@@ -8,7 +8,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Key, Plus, Copy, CheckCircle2, AlertCircle } from 'lucide-react'
-import { formatDate, getSAKeyStatus } from '@/lib/utils'
+import { formatDate, getSAKeyStatus, parseUtcTimestamp } from '@/lib/utils'
 import { toast } from 'sonner'
 import type { SAKey } from '@/types/user'
 
@@ -74,6 +74,32 @@ function formatAccess(scopes?: string[] | null): string {
   return unique.map((scope) => SCOPE_LABELS[scope] ?? scope).join(', ')
 }
 
+const STATUS_ORDER: Record<string, number> = {
+  Aktif: 0,
+  Kedaluwarsa: 1,
+  Nonaktif: 2,
+}
+
+function generatedTime(key: SAKey): number {
+  if (!key.generated_at) return Number.NEGATIVE_INFINITY
+  const time = parseUtcTimestamp(key.generated_at).getTime()
+  return Number.isNaN(time) ? Number.NEGATIVE_INFINITY : time
+}
+
+function sortSAKeys(keys: SAKey[]): SAKey[] {
+  return [...keys].sort((a, b) => {
+    const statusDiff =
+      (STATUS_ORDER[getSAKeyStatus(a).label] ?? 3) - (STATUS_ORDER[getSAKeyStatus(b).label] ?? 3)
+    if (statusDiff !== 0) return statusDiff
+    const timeA = generatedTime(a)
+    const timeB = generatedTime(b)
+    if (timeA === timeB) return 0
+    if (timeA === Number.NEGATIVE_INFINITY) return 1
+    if (timeB === Number.NEGATIVE_INFINITY) return -1
+    return timeB - timeA
+  })
+}
+
 function errorDetail(err: unknown, fallback: string): string {
   const detail = (err as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail
   if (typeof detail === 'string' && detail.trim()) return detail
@@ -115,6 +141,8 @@ export function SAKeyCard({ role }: { role?: string }) {
   })
 
   if (!canManage) return null
+
+  const sortedKeys = saData?.sakeys ? sortSAKeys(saData.sakeys) : []
 
   const resetPanel = () => {
     setShowPanel(false)
@@ -315,7 +343,7 @@ export function SAKeyCard({ role }: { role?: string }) {
           </div>
         )}
 
-        {saData?.sakeys && saData.sakeys.length > 0 ? (
+        {sortedKeys.length > 0 ? (
           <Table>
             <TableHeader>
               <TableRow>
@@ -328,7 +356,7 @@ export function SAKeyCard({ role }: { role?: string }) {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {saData.sakeys.map((key: SAKey) => {
+              {sortedKeys.map((key: SAKey) => {
                 const status = getSAKeyStatus(key)
                 if (confirmingId === key.client_id) {
                   return (
@@ -336,8 +364,12 @@ export function SAKeyCard({ role }: { role?: string }) {
                       <TableCell colSpan={6} className="p-0 whitespace-normal">
                         <div className="sticky left-0 max-w-[80vw] p-4 space-y-3">
                           <p className="text-sm">
-                            Cabut key ini? Aplikasi yang memakainya langsung berhenti, dan tidak
-                            bisa dibatalkan.
+                            Cabut key{' '}
+                            <code className="text-xs bg-slate-100 px-1.5 py-0.5 rounded">
+                              {key.client_id}
+                            </code>
+                            ? Aplikasi yang memakainya langsung berhenti, dan tidak bisa
+                            dibatalkan.
                           </p>
                           <div className="flex flex-wrap gap-2">
                             <Button
@@ -371,10 +403,10 @@ export function SAKeyCard({ role }: { role?: string }) {
                         {key.client_id}
                       </code>
                     </TableCell>
-                    <TableCell className="text-sm text-muted-foreground">
+                    <TableCell className="text-sm text-muted-foreground whitespace-nowrap">
                       {formatDate(key.generated_at)}
                     </TableCell>
-                    <TableCell className="text-sm text-muted-foreground">
+                    <TableCell className="text-sm text-muted-foreground whitespace-nowrap">
                       {formatDate(key.expire_at)}
                     </TableCell>
                     <TableCell>
