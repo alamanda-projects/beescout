@@ -47,5 +47,8 @@ async def client(mock_collections):
         patch("app.core.verificator.dccollection", mock_collections["dgr"]),
     ):
         from app.main import app
-        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        async with AsyncClient(
+            transport=ASGITransport(app=app, raise_app_exceptions=False),
+            base_url="http://test",
+        ) as ac:
             yield ac, mock_collections

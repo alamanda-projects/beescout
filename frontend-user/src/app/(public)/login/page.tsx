@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -22,6 +22,11 @@ type FormData = z.infer<typeof schema>
 export default function LoginPage() {
   const router = useRouter()
   const [isLoading, setIsLoading] = useState(false)
+  const [mounted, setMounted] = useState(false)
+
+  useEffect(() => {
+    setMounted(true)
+  }, [])
 
   const {
     register,
@@ -36,9 +41,11 @@ export default function LoginPage() {
       router.push('/')
       router.refresh()
     } catch (err: unknown) {
-      const detail = (err as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail
+      const response = (err as { response?: { status?: number; data?: { detail?: unknown } } })?.response
+      const detail = response?.data?.detail
       let msg = 'Login gagal. Periksa username dan password Anda.'
-      if (typeof detail === 'string') msg = detail
+      if (response?.status === 429) msg = 'Terlalu banyak percobaan login. Tunggu 1 menit, lalu coba lagi.'
+      else if (typeof detail === 'string') msg = detail
       else if (Array.isArray(detail)) msg = detail.map((e: any) => e.msg || JSON.stringify(e)).join('; ')
       toast.error(msg)
     } finally {
@@ -62,7 +69,7 @@ export default function LoginPage() {
             <CardDescription>Masukkan kredensial akun Anda</CardDescription>
           </CardHeader>
           <CardContent>
-            <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+            <form method="post" onSubmit={handleSubmit(onSubmit)} className="space-y-4">
               <div className="space-y-1.5">
                 <Label htmlFor="username">Username</Label>
                 <Input
@@ -91,7 +98,7 @@ export default function LoginPage() {
                 )}
               </div>
 
-              <Button type="submit" className="w-full" disabled={isLoading}>
+              <Button type="submit" className="w-full" disabled={isLoading || !mounted}>
                 {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                 {isLoading ? 'Memproses...' : 'Masuk'}
               </Button>
