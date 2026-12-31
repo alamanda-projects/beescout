@@ -6,6 +6,7 @@ autentikasi ikut teruji.
 """
 
 from datetime import datetime, timedelta
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -171,7 +172,7 @@ async def test_private_key_is_not_a_session_token(client):
 async def test_create_scoped_key_then_login(client):
     ac, mocks = client
 
-    res = await ac.get("/sakey/create?scope=contracts:read", headers=_user_session(mocks))
+    res = await ac.post("/sakey/create?scope=contracts:read", headers=_user_session(mocks))
     assert res.status_code == 200, res.text
     body = res.json()
     assert body["scopes"] == ["contracts:read"]
@@ -201,7 +202,7 @@ async def test_create_scoped_key_then_login(client):
 async def test_create_without_scope_stays_unscoped(client):
     ac, mocks = client
 
-    res = await ac.get("/sakey/create", headers=_user_session(mocks))
+    res = await ac.post("/sakey/create", headers=_user_session(mocks))
 
     assert res.status_code == 200, res.text
     assert "scopes" not in mocks["usr"].insert_one.await_args.args[0]
@@ -211,7 +212,7 @@ async def test_create_without_scope_stays_unscoped(client):
 async def test_create_rejects_unknown_scope(client):
     ac, mocks = client
 
-    res = await ac.get("/sakey/create?scope=contracts:write", headers=_user_session(mocks))
+    res = await ac.post("/sakey/create?scope=contracts:write", headers=_user_session(mocks))
 
     assert res.status_code == 422
     mocks["usr"].insert_one.assert_not_awaited()
@@ -281,6 +282,44 @@ async def test_verify_reports_scopes(client):
 
 
 @pytest.mark.asyncio
+async def test_verify_expire_at_has_utc_z(client):
+    ac, mocks = client
+    cid = cn_generator()
+    mocks["usr"].find_one.return_value = _sa_doc(
+        cid, expire_at=datetime(2099, 1, 2, 3, 4, 5)
+    )
+    headers = _cookie(create_jwt_token_sakey(_claims(cid), 5))
+
+    res = await ac.get("/sakey/verify", headers=headers)
+
+    assert res.status_code == 200, res.text
+    assert res.json()["expire_at"] == "2099-01-02T03:04:05Z"
+
+
+@pytest.mark.asyncio
+async def test_list_timestamps_have_utc_z(client):
+    ac, mocks = client
+    mocks["usr"].find = MagicMock(
+        return_value=_Cursor(
+            [
+                _sa_doc(
+                    "cid123",
+                    generated_at=datetime(2026, 1, 2, 3, 4, 5),
+                    expire_at=datetime(2099, 2, 2, 3, 4, 5),
+                )
+            ]
+        )
+    )
+
+    res = await ac.get("/sakey/lists", headers=_user_session(mocks))
+
+    assert res.status_code == 200, res.text
+    key = res.json()["sakeys"][0]
+    assert key["generated_at"] == "2026-01-02T03:04:05Z"
+    assert key["expire_at"] == "2099-02-02T03:04:05Z"
+
+
+@pytest.mark.asyncio
 async def test_revoked_key_session_is_rejected(client):
     ac, mocks = client
     _, headers = _sa_session(mocks, scopes=["contracts:read"], is_active=False)
@@ -301,6 +340,9 @@ async def test_owner_can_revoke(client):
 
     assert res.status_code == 200, res.text
     assert mocks["usr"].update_one.await_args.args[1]["$set"]["is_active"] is False
+    revoked_at = mocks["usr"].update_one.await_args.args[1]["$set"]["revoked_at"]
+    assert revoked_at.endswith("Z")
+    datetime.fromisoformat(revoked_at.replace("Z", "+00:00"))
 
 
 @pytest.mark.asyncio

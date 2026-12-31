@@ -44,7 +44,7 @@ from app.core.generator import (
     sa_exp,
     sa_secret,
 )
-from datetime import datetime, timedelta, date
+from datetime import datetime, timedelta, date, timezone
 from app.core.verificator import (
     user_verification,
     access_verification,
@@ -254,6 +254,25 @@ async def require_any(current_user: dict = Depends(token_verification)):
 
 
 # ── SA Key helpers ────────────────────────────────────────────────────────────
+
+
+def _iso_utc(value):
+    """Serialisasi timestamp ke ISO-8601 UTC berakhiran `Z`.
+
+    `expire_at` dan `revoked_at` disimpan sebagai UTC naif. `generated_at`
+    lama tersimpan dengan waktu lokal server (`datetime.now()`), sehingga
+    nilainya bisa bergeser sebesar zona waktu server saat dibaca sebagai UTC.
+    """
+    if value is None:
+        return None
+    if isinstance(value, str):
+        try:
+            value = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError:
+            return value
+    if value.tzinfo is not None:
+        value = value.astimezone(timezone.utc).replace(tzinfo=None)
+    return value.isoformat() + "Z"
 
 
 def _sakey_digest(private_key: str) -> str:
@@ -807,8 +826,9 @@ async def create_user(
     return {"message": "User created successfully"}
 
 
-@app.get("/sakey/create", tags=["user"])
+@app.post("/sakey/create", tags=["user"])
 async def create_sakey(
+    response: Response,
     scope: Optional[List[str]] = Query(None),
     current_user: dict = Depends(token_verification),
 ):
@@ -852,7 +872,7 @@ async def create_sakey(
 
     privatekey = create_private_key(user_data, sa_exp)
     expire_at = datetime.utcnow() + timedelta(days=sa_exp)
-    now = datetime.now()
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
 
     sa_data = {
         "client_id": clientid,
@@ -873,13 +893,14 @@ async def create_sakey(
 
     # insert user
     await usrcollection.insert_one(sa_data)
+    response.headers["Cache-Control"] = "no-store"
 
     return {
         "client_id": clientid,
         "scopes": sa_data.get("scopes"),
         "private_key": privatekey,
         "generated_by": user_uname,
-        "generated_at": now,
+        "generated_at": _iso_utc(now),
     }
 
 
@@ -906,10 +927,10 @@ async def list_sakeys(current_user: dict = Depends(token_verification)):
         sakey_list.append(
             {
                 "client_id": sakey.get("client_id"),
-                "generated_at": sakey.get("generated_at"),
+                "generated_at": _iso_utc(sakey.get("generated_at")),
                 "is_active": sakey.get("is_active"),
                 "scopes": sakey.get("scopes"),
-                "expire_at": sakey.get("expire_at"),
+                "expire_at": _iso_utc(sakey.get("expire_at")),
             }
         )
 
@@ -931,7 +952,7 @@ async def verify_sakey(current_user: dict = Depends(token_verification)):
         "data_domain": doc.get("data_domain"),
         "scopes": doc.get("scopes"),
         "is_active": doc.get("is_active"),
-        "expire_at": doc.get("expire_at"),
+        "expire_at": _iso_utc(doc.get("expire_at")),
     }
 
 
@@ -961,7 +982,7 @@ async def revoke_sakey(
         {"client_id": client_id, "type": "sa"},
         {"$set": {
             "is_active": False,
-            "revoked_at": datetime.now().isoformat(),
+            "revoked_at": _iso_utc(datetime.now(timezone.utc)),
             "revoked_by": current_user.get("usr"),
         }},
     )
