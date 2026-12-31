@@ -67,11 +67,11 @@ window.TRACKER = {
       "id": "T00",
       "milestone": "M0",
       "title": "Tracker, dashboard, dan panduan serah terima",
-      "status": "dikerjakan",
+      "status": "review",
       "priority": "P1",
       "refs": [],
       "branch": "docs/dev-tracker",
-      "pr": null,
+      "pr": 189,
       "depends": [],
       "private": false,
       "plan": [
