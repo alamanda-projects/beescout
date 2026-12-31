@@ -64,6 +64,7 @@ Use the plan mode (Claude Code) or write a plan file to `.github/` / comment on 
 - **MongoDB collections** are configured via env (`MONGODB_COL_*`). Common ones: `dgr` (contracts), `dgrusr` (users), `approvals`, `domains` (standardised team domains — see below). See `core/connection.py`.
 - **`data_domain` is an access key** — a contract is visible to a team when one of its `metadata.stakeholders[]` with `role` ∈ (`consumer`, `producer`) has a `username` whose user's `data_domain` equals the team slug (ADR-0007 / `derive_team_scope()`). `metadata.consumer[].name` is documentary only and **no longer** used for access (the legacy exact-string match was removed in #94 Phase 3). The `domains` collection (managed via `/domain/*`, admin only) is the curated source of valid slugs. New user create/edit validates `data_domain` against it through `validate_data_domain()` in `main.py` — but validation is **skipped while the `domains` collection is empty** (backward compatible). Slugs are lowercase, hyphenated (`slugify_domain()`); domains are soft-deleted (`is_active: false`), never hard-deleted.
 - **Role gating dependencies**: use the helpers in `main.py` — `require_root`, `require_admin`, `require_any`. Don't re-implement role checks inline.
+- **Validasi nilai kontrak saat tulis** (#184 / ADR-0008): `contract_value_errors()` di `repository/app/core/contract_rules.py` memeriksa enum/rentang/tanggal/keunikan kolom (ketat saat menulis, longgar saat membaca — model Pydantic tidak diperketat). Dipanggil sesudah pemeriksaan wajib di `/datacontract/add`, `/datacontract/update`, `/contracts/validate-yaml`, dan `/contracts/import-yaml`; `vote_approval` sengaja tidak memeriksanya. Aturan baru/ubah nilai enum ada di modul ini, bukan di handler.
 - **SA Key scope** (#144): key ber-`scopes` bersifat deny-by-default. Endpoint baru tertutup sampai didaftarkan di `SA_SCOPES` (`core/verificator.py`); jangan pernah memasukkan endpoint tulis ke scope `*:read`. Rahasia ber-entropi tinggi yang panjang (mis. JWT) **jangan** di-hash dengan bcrypt — hanya 72 byte pertama yang dibaca.
 - **Timestamp dihitung per request**: panggil `datetime.now()` di dalam handler. Jangan simpan hasilnya di variabel level modul — nilainya beku sejak server start.
 - **Endpoint naming**: lowercase + slash-separated noun + verb (e.g., `/datacontract/lists`, `/user/create`, `/approval/{id}/vote`).
@@ -204,7 +205,7 @@ model:                    # column definitions
 
 **Quality dimensions** (closed enum): `completeness`, `validity`, `accuracy`, `security`, `uniqueness`, `timeliness`, `consistency` — full rule vocabulary lives in [data-contract/docs/quality-rules.md](data-contract/docs/quality-rules.md), machine-readable twin in `repository/app/addons/catalog_rules/default.json` (keep both in sync; new builtins reach existing installs via `POST /catalog/seed?sync_missing=true`, root only)
 
-**Stakeholder roles** (closed enum): `owner`, `consumer`, `steward`, `producer`, `engineer`, `analyst`, `architect`
+**Stakeholder roles** (closed enum): `owner`, `producer`, `consumer`, `reviewer`. Empat peran lama (`engineer`, `analyst`, `architect`, `steward`) hanya ditoleransi saat `/datacontract/update` bila peran yang sama sudah tersimpan di `stakeholders` kontrak (#114)
 
 ### Schema Versioning
 

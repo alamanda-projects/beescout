@@ -25,6 +25,10 @@ from app.core.display import *
 # #154: converter multi-format hidup sebagai add-on — lihat docs/converters.md.
 from app.addons.converters import registry as converter_registry
 from app.core.hasher import Hasher
+from app.core.contract_rules import (
+    contract_value_errors,
+    LEGACY_STAKEHOLDER_ROLES,
+)
 from app.core.addon_loader import (
     load_catalog_rules_addon,
     load_sample_contracts_addon,
@@ -131,6 +135,41 @@ def _validate_model_semantic(data) -> None:
 # hanya bermakna di rule kolom — rule dataset tidak punya record untuk di-skip.
 ON_FAILURE_DATASET = ("abort", "warn", "quiet")
 ON_FAILURE_COLUMN = ("abort", "warn", "skip", "quiet")
+
+
+def _contract_errors_detail(errors: list[dict]) -> str:
+    parts = [f"{e['field']}: {e['message']}" for e in errors[:20]]
+    remaining = len(errors) - 20
+    if remaining > 0:
+        parts.append(f"dan {remaining} kesalahan lain")
+    return "; ".join(parts)
+
+
+def _existing_legacy_stakeholder_roles(existing) -> set:
+    """Role lama yang sudah tersimpan di kontrak (toleransi update, #114)."""
+    if not isinstance(existing, dict):
+        return set()
+    metadata = existing.get("metadata")
+    if not isinstance(metadata, dict):
+        return set()
+    stakeholders = metadata.get("stakeholders")
+    if not isinstance(stakeholders, list):
+        return set()
+    roles = set()
+    for stakeholder in stakeholders:
+        if not isinstance(stakeholder, dict):
+            continue
+        role = stakeholder.get("role")
+        if isinstance(role, str) and role in LEGACY_STAKEHOLDER_ROLES:
+            roles.add(role)
+    return roles
+
+
+def _raise_contract_value_errors(data, tolerated_roles=()) -> None:
+    """Write-path enforcement nilai kontrak (#184 / ADR-0008). Raise 422."""
+    errors = contract_value_errors(data, tolerated_roles=tolerated_roles)
+    if errors:
+        raise HTTPException(status_code=422, detail=_contract_errors_detail(errors))
 
 
 def _validate_quality_on_failure(data) -> None:
@@ -1286,6 +1325,8 @@ async def insert_datacontract(
             detail=f"Field SLA wajib diisi: {', '.join(_sla_missing)} (#102).",
         )
 
+    _raise_contract_value_errors(data)  # #184
+
     payload = data.dict()
     payload["created_by"] = current_user["usr"]
     payload["managers"] = []
@@ -1405,6 +1446,12 @@ async def update_datacontract(
             status_code=422,
             detail=f"Field SLA wajib diisi: {', '.join(_sla_u_missing)} (#102).",
         )
+
+    # Toleransi #114: peran lama hanya diterima bila sudah tersimpan.
+    _raise_contract_value_errors(
+        data,
+        tolerated_roles=_existing_legacy_stakeholder_roles(existing),
+    )  # #184
 
     try:
         payload = data.dict()
@@ -2479,12 +2526,22 @@ async def validate_yaml_import(
     if not data.get("contract_number"):
         validation_data = {**data, "contract_number": "PENDING"}
     try:
-        All(**validation_data)
+        parsed = All(**validation_data)
     except ValidationError as e:
         return {
             "valid": False,
             "layer": "pydantic_schema",
             "errors": _pydantic_errors(e),
+            "warnings": warnings,
+            "suggestions": [],
+        }
+
+    value_errors = contract_value_errors(parsed)  # #184
+    if value_errors:
+        return {
+            "valid": False,
+            "layer": "contract_rules",
+            "errors": value_errors,
             "warnings": warnings,
             "suggestions": [],
         }
@@ -2660,12 +2717,14 @@ async def import_yaml_contract(
     if not data.get("contract_number"):
         validation_data = {**data, "contract_number": "PENDING"}
     try:
-        All(**validation_data)
+        parsed = All(**validation_data)
     except ValidationError as e:
         detail = "; ".join(
             f"{err['field']}: {err['message']}" for err in _pydantic_errors(e)
         )
         raise HTTPException(status_code=422, detail=f"Kontrak tidak valid: {detail}")
+
+    _raise_contract_value_errors(parsed)  # #184
 
     if not data.get("contract_number"):
         data["contract_number"] = await cn_generator()
