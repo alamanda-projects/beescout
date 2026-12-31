@@ -114,6 +114,7 @@ export interface Contract {
   ports?: Port[]
   examples?: Examples
   created_by?: string
+  updated_at?: string
   managers?: string[]
   approval_status?: string | null
   pending_changes?: Record<string, unknown> | null

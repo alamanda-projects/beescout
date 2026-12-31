@@ -39,6 +39,7 @@ from app.core.addon_loader import (
     load_catalog_rules_addon,
     load_sample_contracts_addon,
 )
+from app.core.timestamps import utc_now
 from app.core.generator import (
     cn_generator,
     create_jwt_token,
@@ -567,8 +568,13 @@ async def bootstrap_setup(user_form: SetupRequest):
     sample_contracts_imported = 0
     if user_form.import_sample_contracts:
         sample_contracts = load_sample_contracts_addon()
+        sample_updated_at = utc_now()
         for contract in sample_contracts:
-            contract_doc = {**contract, "created_by": user_form.username}
+            contract_doc = {
+                **contract,
+                "created_by": user_form.username,
+                "updated_at": sample_updated_at,
+            }
             try:
                 await dccollection.insert_one(contract_doc)
                 sample_contracts_imported += 1
@@ -1399,6 +1405,7 @@ async def insert_datacontract(
     payload["approval_status"] = None
     payload["pending_changes"] = None
     payload["pending_by"] = None
+    payload["updated_at"] = utc_now()
 
     existing = await dccollection.find_one(
         {"contract_number": payload["contract_number"]},
@@ -1530,6 +1537,7 @@ async def update_datacontract(
 
     if user_level in grplvladmin:
         # admin/root: langsung terapkan perubahan
+        payload["updated_at"] = utc_now()
         await dccollection.update_one(
             {"contract_number": contract_number},
             {"$set": payload}
@@ -2767,9 +2775,10 @@ async def import_yaml_contract(
 
     # Field milik server diabaikan dari file; samakan dengan /datacontract/add.
     for key in list(data.keys()):
-        if key in ("created_by", "managers", "approval_status", "approval_id") or key.startswith("pending_"):
+        if key in ("created_by", "managers", "approval_status", "approval_id", "updated_at") or key.startswith("pending_"):
             data.pop(key, None)
     data["created_by"] = user["usr"]
+    data["updated_at"] = utc_now()
     data["managers"] = []
     data["approval_status"] = None
     data["pending_changes"] = None
@@ -2969,6 +2978,7 @@ async def vote_approval(
             changes["pending_changes"] = None
             changes["pending_by"] = None
             changes["approval_id"] = None
+            changes["updated_at"] = utc_now()
             await dccollection.update_one(
                 {"contract_number": record.get("contract_number")},
                 {"$set": changes},

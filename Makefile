@@ -202,7 +202,7 @@ APPLY_FLAG := $(if $(APPLY),--apply,)
 
 # Internal helper — pakai oleh target migrate-* di bawah.
 define _run_script
-	docker compose run --rm --user root \
+	docker compose run --rm --no-deps --user root \
 		-v $(PWD)/repository/app:/work/app \
 		-v $(PWD)/repository/scripts:/work/scripts \
 		backend python -m scripts.$(1) $(APPLY_FLAG)
@@ -223,6 +223,10 @@ migrate-period-to-toplevel:
 # Backfill model[].description kosong dengan penanda dari nama (#102 PR-B slice 4).
 migrate-backfill-model-description:
 	$(call _run_script,migrate_backfill_model_description)
+
+# Backfill updated_at kontrak lama (#145).
+migrate-contract-updated-at:
+	$(call _run_script,migrate_contract_updated_at)
 
 # Backfill approvers_by_role di approval lama (PR #70 / ADR-0004).
 migrate-approval-roles:
