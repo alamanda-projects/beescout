@@ -27,7 +27,7 @@
     "js-yaml": "^4.1.1",
     "lucide-react": "^0.462.0",
     "next": "15.5.31",
-    "react": "^18.3.1",
+    "react": "^19.3.1",
     "react-dom": "^18.3.1",
     "react-hook-form": "^7.55.0",
     "sonner": "^1.5.0",
@@ -37,7 +37,7 @@
   "devDependencies": {
     "@types/js-yaml": "^4.0.9",
     "@types/node": "^22.7.5",
-    "@types/react": "^18.3.11",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^18.3.1",
     "autoprefixer": "^10.4.20",
     "eslint": "^9.12.0",
