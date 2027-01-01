@@ -6,6 +6,7 @@
 # # # =======================
 
 from fastapi import FastAPI, HTTPException, Depends, Request, Body, UploadFile, File, Query
+from fastapi.exceptions import RequestValidationError
 from pymongo.errors import DuplicateKeyError
 from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
@@ -15,7 +16,12 @@ from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.util import get_remote_address
 from slowapi.errors import RateLimitExceeded
 from typing import Dict, List, Optional, get_args
-from app.model.users import UserCreate, SetupRequest
+from app.model.users import (
+    LoginRequest,
+    SakeyLoginRequest,
+    UserCreate,
+    SetupRequest,
+)
 from app.model.domains import DomainCreate, DomainUpdate
 from app.core.connection import database, col_usr, col_dgr, col_apr, col_dom
 from app.model.rule_catalog import RuleCatalogCreate, RuleCatalogUpdate, DIMENSION_TYPES
@@ -45,6 +51,7 @@ from app.core.verificator import (
     access_verification,
     access_verification_filter,
     derive_team_scope,
+    find_active_user,
     token_verification,
     SA_SCOPES,
     sakey_expired,
@@ -218,6 +225,28 @@ app = FastAPI(
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
+
+@app.exception_handler(RequestValidationError)
+async def _request_validation_exception_handler(request: Request, exc: RequestValidationError):
+    # Jangan salin nilai input (bisa NaN/Infinity atau objek dalam) ke jawaban.
+    detail = [
+        {
+            "type": err.get("type"),
+            "loc": list(err.get("loc", [])),
+            "msg": err.get("msg"),
+        }
+        for err in exc.errors()
+    ]
+    return JSONResponse(status_code=422, content={"detail": detail})
+
+
+@app.exception_handler(RecursionError)
+async def _recursion_error_handler(request: Request, exc: RecursionError):
+    return JSONResponse(
+        status_code=400,
+        content={"detail": "Permintaan terlalu bertingkat untuk diproses."},
+    )
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
@@ -263,12 +292,15 @@ def verify_sakey_secret(doc: dict, private_key: str) -> bool:
     digest = doc.get("private_key_sha256")
     if digest:
         return hmac.compare_digest(digest, _sakey_digest(private_key))
+    hashed = doc.get("private_key")
+    if not hashed:
+        return False
     try:
         claims = jwt.decode(private_key, sa_secret, algorithms=[sa_alg])
-    except jwt.PyJWTError:
+    except (jwt.PyJWTError, ValueError):
         return False
     return claims.get("cln") == doc.get("client_id") and Hasher.verify_password(
-        private_key, doc["private_key"]
+        private_key, hashed
     )
 
 
@@ -379,7 +411,7 @@ async def derive_catalog_approvers() -> tuple[Dict[str, list], list]:
     "Opsi C khusus steward-only" yang dicatat saat diskusi #27.
     """
     docs = await usrcollection.find(
-        {"group_access": {"$in": grplvladmin}, "is_active": True},
+        {"type": "user", "group_access": {"$in": grplvladmin}, "is_active": True},
         {"username": 1, "_id": 0},
     ).to_list(None)
     stewards = sorted({u["username"] for u in docs})
@@ -588,21 +620,33 @@ async def welcome():
     return HTMLResponse(content=content)
 
 
+# Pesan seragam: jangan membedakan user tidak ada, password salah, atau nonaktif.
+_LOGIN_FAILED = "Username atau password salah."
+_SAKEY_LOGIN_FAILED = "Client ID atau private key salah."
+# Hash bcrypt tiruan (cost sama dengan hash asli) agar waktu respons setara.
+_LOGIN_DUMMY_HASH = Hasher.get_password_hash("dummy-password-for-timing")
+
+
 # Generate Token
 @app.post("/login")
 @limiter.limit("10/minute")
-async def login_for_access_token(request: Request, credentials: dict = Body(...)):
-    username = credentials.get("username")
-    password = credentials.get("password")
-    if not username or not password:
-        raise HTTPException(status_code=400, detail=random.choice(usrnotallowed))
+async def login_for_access_token(request: Request, credentials: LoginRequest):
+    username = credentials.username
+    password = credentials.password
 
-    db_user = await usrcollection.find_one({"username": username})
+    db_user = await usrcollection.find_one(
+        {"username": username, "type": "user"}
+    )
     if not db_user:
-        raise HTTPException(status_code=400, detail=random.choice(usrnotallowed))
+        Hasher.verify_password(password, _LOGIN_DUMMY_HASH)
+        raise HTTPException(status_code=401, detail=_LOGIN_FAILED)
 
-    if not Hasher.verify_password(password, db_user["password"]):
-        raise HTTPException(status_code=401, detail=random.choice(usrnotallowed))
+    stored_hash = db_user.get("password")
+    if not Hasher.verify_password(password, stored_hash or _LOGIN_DUMMY_HASH):
+        raise HTTPException(status_code=401, detail=_LOGIN_FAILED)
+    # Password diverifikasi dulu, baru status akun.
+    if not stored_hash or not db_user.get("is_active"):
+        raise HTTPException(status_code=401, detail=_LOGIN_FAILED)
 
     access_token_expires = tkn_exp
     access_token = create_jwt_token(
@@ -636,30 +680,30 @@ async def login_for_access_token(request: Request, credentials: dict = Body(...)
 
 @app.post("/login/midware", tags=["user"])
 @limiter.limit("10/minute")
-async def login_with_sakey(request: Request, credentials: dict = Body(...)):
-    client_id = credentials.get("client_id")
-    private_key = credentials.get("private_key")
-
-    if not client_id or not private_key:
-        raise HTTPException(status_code=400, detail=random.choice(usrnotallowed))
+async def login_with_sakey(request: Request, credentials: SakeyLoginRequest):
+    client_id = credentials.client_id
+    private_key = credentials.private_key
 
     sa_user = await usrcollection.find_one(
         {"client_id": client_id, "type": "sa", "is_active": True}
     )
-    if not sa_user:
-        raise HTTPException(status_code=401, detail=random.choice(usrnotallowed))
+    if not sa_user or sakey_expired(sa_user) or not verify_sakey_secret(
+        sa_user, private_key
+    ):
+        raise HTTPException(status_code=401, detail=_SAKEY_LOGIN_FAILED)
 
-    if sakey_expired(sa_user) or not verify_sakey_secret(sa_user, private_key):
-        raise HTTPException(status_code=401, detail=random.choice(usrnotallowed))
+    creator = await find_active_user(sa_user.get("generated_by"))
+    if not creator:
+        raise HTTPException(status_code=401, detail=_SAKEY_LOGIN_FAILED)
 
     access_token = create_jwt_token_sakey(
         {
             "client_id": sa_user["client_id"],
             "cln": sa_user["client_id"],
             "usr": sa_user.get("generated_by"),
-            "lvl": sa_user["group_access"],
-            "sts": sa_user["is_active"],
-            "tim": sa_user["data_domain"],
+            "lvl": creator.get("group_access"),
+            "sts": creator.get("is_active"),
+            "tim": creator.get("data_domain"),
             "typ": sa_user["type"],
         },
         sa_exp * 24 * 60,  # convert days to minutes
@@ -950,7 +994,8 @@ async def revoke_sakey(
 @app.get("/user/lists", tags=["user"])
 async def list_users(current_user: dict = Depends(require_admin)):
     """List semua user. Hanya dapat diakses oleh root dan admin."""
-    cursor = usrcollection.find({}, {"_id": 0, "password": 0, "private_key": 0, "private_key_sha256": 0})
+    # Hanya dokumen type user — SA key berbagi koleksi tapi bukan akun user.
+    cursor = usrcollection.find({"type": "user"}, {"_id": 0, "password": 0, "private_key": 0, "private_key_sha256": 0})
     users = await cursor.to_list(length=500)
     return users
 
@@ -2735,8 +2780,13 @@ async def vote_approval(
         raise HTTPException(status_code=409, detail=f"Approval sudah {record['status']}.")
     if username not in record["approvers"]:
         raise HTTPException(status_code=403, detail=random.choice(usrnotallowed))
-    already_voted = any(v["username"] == username for v in record.get("votes", []))
-    if already_voted:
+
+    votes = record.get("votes", [])
+    has_valid_vote = any(
+        v.get("username") == username and v.get("vote") in ("approved", "rejected")
+        for v in votes
+    )
+    if has_valid_vote:
         raise HTTPException(status_code=409, detail="Anda sudah memberikan vote.")
 
     new_vote = {
@@ -2745,16 +2795,62 @@ async def vote_approval(
         "reason": vote_data.reason,
         "voted_at": datetime.now().isoformat(),
     }
-    await aprcollection.update_one({"approval_id": approval_id}, {"$push": {"votes": new_vote}})
+    # #186: vote disimpan atomik — hanya bila approval masih pending dan user
+    # belum punya vote valid. Vote lama yang nilainya tak dikenal diganti.
+    has_unknown_vote = any(v.get("username") == username for v in votes)
+    if has_unknown_vote:
+        vote_filter = {
+            "approval_id": approval_id,
+            "status": "pending",
+            "votes": {"$elemMatch": {
+                "username": username,
+                "vote": {"$nin": ["approved", "rejected"]},
+            }},
+        }
+        vote_update = [{
+            "$set": {
+                "votes": {
+                    "$concatArrays": [
+                        {"$filter": {
+                            "input": "$votes",
+                            "as": "v",
+                            "cond": {"$ne": ["$$v.username", {"$literal": username}]},
+                        }},
+                        [{"$literal": new_vote}],
+                    ]
+                }
+            }
+        }]
+    else:
+        vote_filter = {
+            "approval_id": approval_id,
+            "status": "pending",
+            "votes.username": {"$ne": username},
+        }
+        vote_update = {"$push": {"votes": new_vote}}
+
+    vote_result = await aprcollection.update_one(vote_filter, vote_update)
+    if getattr(vote_result, "modified_count", 0) == 0:
+        current = await aprcollection.find_one({"approval_id": approval_id})
+        if not current:
+            raise HTTPException(status_code=404, detail="Approval tidak ditemukan.")
+        if current.get("status") != "pending":
+            raise HTTPException(status_code=409, detail=f"Approval sudah {current['status']}.")
+        raise HTTPException(status_code=409, detail="Anda sudah memberikan vote.")
 
     # Tipe pengajuan — default contract_change untuk approval lama (issue #69).
     approval_type = record.get("type", "contract_change")
 
     if vote_data.vote == "rejected":
-        await aprcollection.update_one(
-            {"approval_id": approval_id},
+        # Klaim status kondisional: hanya satu request yang boleh mengubahnya.
+        claim = await aprcollection.update_one(
+            {"approval_id": approval_id, "status": "pending"},
             {"$set": {"status": "rejected", "resolved_at": datetime.now().isoformat()}},
         )
+        if getattr(claim, "modified_count", 0) == 0:
+            current = await aprcollection.find_one({"approval_id": approval_id})
+            status = current.get("status") if current else "tidak diketahui"
+            raise HTTPException(status_code=409, detail=f"Approval sudah {status}.")
         # Reset state pending hanya untuk perubahan kontrak. Untuk rule
         # catalog, tidak ada side-effect lain yang perlu di-rollback.
         if approval_type == "contract_change":
@@ -2778,53 +2874,83 @@ async def vote_approval(
     if not consensus:
         return {"message": "Vote diterima. Menunggu persetujuan anggota lain."}
 
-    # Konsensus tercapai → terapkan sesuai jenis pengajuan.
-    if approval_type == "contract_change":
-        _allowed = {"standard_version", "metadata", "model", "ports", "examples"}
-        changes = {k: v for k, v in record["proposed_changes"].items() if k in _allowed}
-        changes["approval_status"] = None
-        changes["pending_changes"] = None
-        changes["pending_by"] = None
-        changes["approval_id"] = None
-        await dccollection.update_one(
-            {"contract_number": record.get("contract_number")},
-            {"$set": changes},
-        )
-        await aprcollection.update_one(
-            {"approval_id": approval_id},
-            {"$set": {"status": "approved", "resolved_at": datetime.now().isoformat()}},
-        )
-        return {"message": "Semua setuju. Perubahan kontrak berhasil diterapkan."}
-
-    if approval_type == "rule_catalog_create":
-        # Cek konflik code baru terhadap katalog saat ini — bila admin sempat
-        # membuat modul dengan code sama setelah pengajuan diajukan, batalkan
-        # apply supaya tidak ada duplikat (tanpa unique index DB).
-        rule = record["proposed_changes"]
-        code = rule.get("code") or record.get("target_id")
-        existing = await catalogcollection.find_one({"code": code})
-        if existing:
-            await aprcollection.update_one(
-                {"approval_id": approval_id},
-                {"$set": {
-                    "status": "rejected",
-                    "resolved_at": datetime.now().isoformat(),
-                    "rejection_reason": f"Modul dengan code '{code}' sudah ada di katalog saat pengajuan disetujui.",
-                }},
-            )
-            raise HTTPException(
-                status_code=409,
-                detail=f"Modul '{code}' sudah ada di katalog. Pengajuan otomatis ditolak.",
-            )
-        await catalogcollection.insert_one(rule)
-        await aprcollection.update_one(
-            {"approval_id": approval_id},
-            {"$set": {"status": "approved", "resolved_at": datetime.now().isoformat()}},
-        )
-        return {"message": f"Semua setuju. Modul '{code}' ditambahkan ke katalog."}
-
-    # Unknown type — defensif, jangan biarkan approval nyangkut di pending.
-    raise HTTPException(
-        status_code=500,
-        detail=f"Tipe approval '{approval_type}' tidak dikenal. Hubungi administrator.",
+    # Konsensus tercapai → klaim status dulu, baru terapkan hasilnya.
+    claim = await aprcollection.update_one(
+        {"approval_id": approval_id, "status": "pending"},
+        {"$set": {"status": "approved", "resolved_at": datetime.now().isoformat()}},
     )
+    if getattr(claim, "modified_count", 0) == 0:
+        current = await aprcollection.find_one({"approval_id": approval_id})
+        status = current.get("status") if current else "tidak diketahui"
+        raise HTTPException(status_code=409, detail=f"Approval sudah {status}.")
+
+    try:
+        if approval_type == "contract_change":
+            _allowed = {"standard_version", "metadata", "model", "ports", "examples"}
+            changes = {k: v for k, v in record["proposed_changes"].items() if k in _allowed}
+            changes["approval_status"] = None
+            changes["pending_changes"] = None
+            changes["pending_by"] = None
+            changes["approval_id"] = None
+            await dccollection.update_one(
+                {"contract_number": record.get("contract_number")},
+                {"$set": changes},
+            )
+            return {"message": "Semua setuju. Perubahan kontrak berhasil diterapkan."}
+
+        if approval_type == "rule_catalog_create":
+            # Cek konflik code baru terhadap katalog saat ini — bila admin sempat
+            # membuat modul dengan code sama setelah pengajuan diajukan, batalkan
+            # apply supaya tidak ada duplikat (tanpa unique index DB).
+            rule = record["proposed_changes"]
+            code = rule.get("code") or record.get("target_id")
+            existing = await catalogcollection.find_one({"code": code})
+            if existing:
+                await aprcollection.update_one(
+                    {"approval_id": approval_id, "status": "approved"},
+                    {"$set": {
+                        "status": "rejected",
+                        "resolved_at": datetime.now().isoformat(),
+                        "rejection_reason": f"Modul dengan code '{code}' sudah ada di katalog saat pengajuan disetujui.",
+                    }},
+                )
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"Modul '{code}' sudah ada di katalog. Pengajuan otomatis ditolak.",
+                )
+            await catalogcollection.insert_one(rule)
+            return {"message": f"Semua setuju. Modul '{code}' ditambahkan ke katalog."}
+
+        # Unknown type — defensif, jangan biarkan approval nyangkut di pending.
+        raise HTTPException(
+            status_code=500,
+            detail=f"Tipe approval '{approval_type}' tidak dikenal. Hubungi administrator.",
+        )
+    except HTTPException:
+        if approval_type not in ("contract_change", "rule_catalog_create"):
+            # Hapus vote pemicu supaya user bisa vote ulang.
+            await aprcollection.update_one(
+                {"approval_id": approval_id, "status": "approved"},
+                {
+                    "$set": {"status": "pending", "resolved_at": None},
+                    "$pull": {"votes": {
+                        "username": username,
+                        "voted_at": new_vote["voted_at"],
+                    }},
+                },
+            )
+        raise
+    except Exception:
+        # Penerapan gagal — kembalikan ke pending dan hapus vote pemicu
+        # supaya pengajuan tidak hilang dan user bisa vote ulang.
+        await aprcollection.update_one(
+            {"approval_id": approval_id, "status": "approved"},
+            {
+                "$set": {"status": "pending", "resolved_at": None},
+                "$pull": {"votes": {
+                    "username": username,
+                    "voted_at": new_vote["voted_at"],
+                }},
+            },
+        )
+        raise
