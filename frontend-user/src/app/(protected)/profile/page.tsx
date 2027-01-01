@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { getMe, getSAKeys, createSAKey } from '@/lib/api/auth'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
@@ -12,7 +12,7 @@ import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Key, Plus, Copy, CheckCircle2, AlertCircle } from 'lucide-react'
 import { ROLE_LABELS } from '@/types/user'
-import { formatDate } from '@/lib/utils'
+import { formatDate, getSAKeyStatus } from '@/lib/utils'
 import { toast } from 'sonner'
 import type { SAKey } from '@/types/user'
 
@@ -29,6 +29,7 @@ export default function ProfilePage() {
   const [newKey, setNewKey] = useState<{ client_id: string; private_key: string } | null>(null)
   const [isGenerating, setIsGenerating] = useState(false)
   const [copied, setCopied] = useState(false)
+  const generatingRef = useRef(false)
 
   const { data: user, isLoading: userLoading } = useQuery({
     queryKey: ['me'],
@@ -42,6 +43,8 @@ export default function ProfilePage() {
   })
 
   const handleGenerateKey = async () => {
+    if (generatingRef.current || newKey) return
+    generatingRef.current = true
     setIsGenerating(true)
     try {
       const key = await createSAKey()
@@ -51,6 +54,7 @@ export default function ProfilePage() {
     } catch {
       toast.error('Gagal membuat service account key.')
     } finally {
+      generatingRef.current = false
       setIsGenerating(false)
     }
   }
@@ -119,7 +123,7 @@ export default function ProfilePage() {
                   Digunakan untuk akses otomatis antar sistem (machine-to-machine)
                 </CardDescription>
               </div>
-              <Button size="sm" onClick={handleGenerateKey} disabled={isGenerating}>
+              <Button size="sm" onClick={handleGenerateKey} disabled={isGenerating || !!newKey}>
                 <Plus size={15} className="mr-1" />
                 {isGenerating ? 'Membuat...' : 'Buat Key Baru'}
               </Button>
@@ -161,6 +165,11 @@ export default function ProfilePage() {
                     </Button>
                   </div>
                 </div>
+                <div className="mt-3 flex justify-end">
+                  <Button type="button" size="sm" variant="outline" onClick={() => setNewKey(null)}>
+                    Sudah saya simpan
+                  </Button>
+                </div>
               </div>
             )}
 
@@ -176,20 +185,21 @@ export default function ProfilePage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {saData.sakeys.map((key: SAKey) => (
-                    <TableRow key={key.client_id}>
-                      <TableCell>
-                        <code className="text-xs bg-slate-100 px-1.5 py-0.5 rounded">{key.client_id}</code>
-                      </TableCell>
-                      <TableCell className="text-sm text-muted-foreground">{formatDate(key.generated_at)}</TableCell>
-                      <TableCell className="text-sm text-muted-foreground">{formatDate(key.expire_at)}</TableCell>
-                      <TableCell>
-                        <Badge variant={key.is_active ? 'success' : 'secondary'}>
-                          {key.is_active ? 'Aktif' : 'Nonaktif'}
-                        </Badge>
-                      </TableCell>
-                    </TableRow>
-                  ))}
+                  {saData.sakeys.map((key: SAKey) => {
+                    const status = getSAKeyStatus(key)
+                    return (
+                      <TableRow key={key.client_id}>
+                        <TableCell>
+                          <code className="text-xs bg-slate-100 px-1.5 py-0.5 rounded">{key.client_id}</code>
+                        </TableCell>
+                        <TableCell className="text-sm text-muted-foreground">{formatDate(key.generated_at)}</TableCell>
+                        <TableCell className="text-sm text-muted-foreground">{formatDate(key.expire_at)}</TableCell>
+                        <TableCell>
+                          <Badge variant={status.variant}>{status.label}</Badge>
+                        </TableCell>
+                      </TableRow>
+                    )
+                  })}
                 </TableBody>
               </Table>
             ) : (

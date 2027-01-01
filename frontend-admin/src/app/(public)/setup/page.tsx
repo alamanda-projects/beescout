@@ -44,6 +44,7 @@ export default function SetupPage() {
   const router = useRouter()
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [created, setCreated] = useState(false)
+  const [mounted, setMounted] = useState(false)
   const { data: setupStatus, isLoading, refetch } = useQuery({
     queryKey: ['setup-status'],
     queryFn: getSetupStatus,
@@ -59,6 +60,10 @@ export default function SetupPage() {
       import_catalog_rules: true,
     },
   })
+
+  useEffect(() => {
+    setMounted(true)
+  }, [])
 
   useEffect(() => {
     if (setupStatus?.setup_complete && !created) {
@@ -134,7 +139,7 @@ export default function SetupPage() {
             <CardDescription className="text-slate-400">Setup ini hanya bisa dipakai satu kali selama belum ada akun root aktif.</CardDescription>
           </CardHeader>
           <CardContent>
-            <form className="space-y-4" onSubmit={handleSubmit(onSubmit)}>
+            <form className="space-y-4" method="post" onSubmit={handleSubmit(onSubmit)}>
               <p className="rounded border border-slate-700 bg-slate-800/50 px-3 py-2 text-xs text-slate-400">
                 Akun ini otomatis dibuat di domain <span className="font-mono text-amber-400">root</span>.
               </p>
@@ -197,7 +202,7 @@ export default function SetupPage() {
                 </div>
               </div>
 
-              <Button type="submit" className="w-full bg-amber-500 font-semibold text-slate-950 hover:bg-amber-600" disabled={isSubmitting}>
+              <Button type="submit" className="w-full bg-amber-500 font-semibold text-slate-950 hover:bg-amber-600" disabled={isSubmitting || !mounted}>
                 {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                 {isSubmitting ? 'Membuat akun...' : 'Buat Super Admin'}
               </Button>
