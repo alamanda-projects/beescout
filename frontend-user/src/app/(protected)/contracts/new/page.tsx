@@ -71,8 +71,17 @@ const schema = z.object({
       date_out: z.string().optional(),
     }).refine(
       // #114: tanggal berakhir stakeholder tidak boleh sebelum tanggal mulai.
+      // #230: `when` menjaga aturan tetap jalan saat isian lain belum sah (zod
+      // melewati check objek bila ada isu aborting di objek itu).
       (s) => !s.date_out || s.date_out >= s.date_in,
-      { message: 'Tanggal berakhir harus sama atau setelah tanggal mulai', path: ['date_out'] },
+      {
+        message: 'Tanggal berakhir harus sama atau setelah tanggal mulai',
+        path: ['date_out'],
+        when: ({ value }) => {
+          const s = value as { date_in?: unknown; date_out?: unknown } | null
+          return typeof s?.date_in === 'string' && typeof s?.date_out === 'string'
+        },
+      },
     ))
       .min(1, 'Minimal 1 pemangku kepentingan wajib ditambahkan')
       .refine(
@@ -99,8 +108,17 @@ const schema = z.object({
     })).optional(),
   }).refine(
     // #114: tanggal berakhir tidak boleh sebelum tanggal mulai (ISO → bandingkan string).
+    // #230: `when` menjaga aturan tetap jalan saat isian lain belum sah (zod
+    // melewati check objek bila ada isu aborting di objek itu).
     (m) => !m.effective_date || !m.expiry_date || m.expiry_date >= m.effective_date,
-    { message: 'Tanggal berakhir harus sama atau setelah tanggal mulai', path: ['expiry_date'] },
+    {
+      message: 'Tanggal berakhir harus sama atau setelah tanggal mulai',
+      path: ['expiry_date'],
+      when: ({ value }) => {
+        const m = value as { effective_date?: unknown; expiry_date?: unknown } | null
+        return typeof m?.effective_date === 'string' && typeof m?.expiry_date === 'string'
+      },
+    },
   ),
   model: z.array(z.object({
     column: z.string().min(1, 'Nama kolom wajib diisi'),
@@ -394,10 +412,14 @@ export default function NewContractPage() {
   const nextStep = async () => {
     // Index = step. Hanya step 0 (Informasi Dasar) punya field wajib;
     // SLA/Pemangku/Struktur Data/Koneksi semuanya opsional.
+    // #230: di langkah Pemangku, periksa tanggal berakhir tiap stakeholder
+    // (tanggal terbalik) tanpa menambah pemeriksaan isian lain di langkah itu.
+    const stakeholderDateOutFields = (form.getValues('metadata.stakeholders') ?? [])
+      .map((_, i) => `metadata.stakeholders.${i}.date_out`)
     const fieldsPerStep: (keyof FormData | string)[][] = [
       ['standard_version', 'contract_number', 'metadata.version', 'metadata.type', 'metadata.name', 'metadata.owner', 'metadata.effective_date', 'metadata.expiry_date', 'metadata.description.purpose', 'metadata.description.usage'],
       ['metadata.sla.availability_start', 'metadata.sla.availability_end', 'metadata.sla.availability_unit', 'metadata.sla.frequency', 'metadata.sla.frequency_unit', 'metadata.sla.retention', 'metadata.sla.frequency_cron'],
-      [], [], [],
+      stakeholderDateOutFields, [], [],
     ]
     const valid = await form.trigger((fieldsPerStep[step] ?? []) as any)
     if (valid) setStep(s => Math.min(s + 1, STEPS.length - 1))
