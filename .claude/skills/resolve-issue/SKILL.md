@@ -41,14 +41,14 @@ Keputusan berisiko tinggi (auth, akses, migrasi, skema) diuji dulu dengan `beesc
 - **strict-write / lenient-read** (#103, #114-T1.3, #102 PR-B): Pydantic tetap `Optional` (read path lenient untuk kontrak legacy, tanpa migration), enforcement required di **write-path** (`/datacontract/add` & `/update`, 422) + **FE zod** + **YAML validator** (kadang fase terpisah). Lihat docstring `Metadata` di `repository/app/model/metadata.py`.
 - **3 layer berubah bareng**: backend model ↔ `frontend-admin/src/types/` ↔ `frontend-user/src/types/`. Verifikasi vs `data-contract/examples/full.yaml`.
 - **Helper FE bersama**: `frontend-{admin,user}/src/lib/zod-helpers.ts` (requiredString/emailField/usernameField/strongPassword/...). Tambah ke situ, jangan duplikasi rule.
-- **Migration** (kalau perlu backfill; lihat `beescout-deprecation-and-migration`): mirror `repository/scripts/migrate_*.py` — dry-run default + `--apply`, idempoten.
+- **Migration** (kalau perlu backfill; lihat `AGENTS.md` bagian migrasi data): mirror `repository/scripts/migrate_*.py` — dry-run default + `--apply`, idempoten, sediakan target `make`. Bila rollback tidak mungkin, sediakan backup dan dry-run pada salinan data, tulis di PR.
 - Cari route/komponen serupa dan tiru gayanya. `main.py` single-file by design — jangan split tanpa tech-proposal.
 
 ## 4. Implementasi
 
-**Kalau issue-nya bug**: ikuti `beescout-debugging-and-error-recovery`. Tulis dulu test yang mereproduksinya dan jalankan sampai terlihat gagal, baru perbaiki. Bug yang hanya di UI (frontend belum punya unit test runner): tulis langkah reproduksi dan jalankan di browser sebelum dan sesudah perbaikan.
+**Kalau issue-nya bug**: ikuti `AGENTS.md` bagian "Bug fix, self-review, and runtime evidence". Tulis dulu test yang mereproduksinya dan jalankan sampai terlihat gagal, baru perbaiki. Bug yang hanya di UI (frontend belum punya unit test runner): tulis langkah reproduksi dan jalankan di browser sebelum dan sesudah perbaikan.
 
-Kalau menyentuh auth, SA key, input pengguna, atau integrasi luar, pakai `beescout-security-and-hardening`.
+Kalau menyentuh auth, SA key, input pengguna, atau integrasi luar, ikuti konvensi keamanan di `AGENTS.md` (Backend Conventions, SA Key scope, dan aturan injeksi MongoDB).
 
 Sentuh file sesuai matriks "Making Changes" di `AGENTS.md`. Pertahankan kepadatan komentar & idiom sekitarnya. Sertakan referensi issue di komentar kode untuk keputusan non-obvious (mis. `# #102 PR-B: ...`).
 

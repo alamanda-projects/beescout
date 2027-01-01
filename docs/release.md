@@ -4,6 +4,8 @@ Untuk **maintainer** yang pertama kali merilis BeeScout. Hanya maintainer yang b
 
 Versi aplikasi memakai git tag `vX.Y.Z`; repository ini belum punya tag dan rilis pertama mengikuti penomoran milestone di [docs/sdlc.md](sdlc.md) tahap 7 (mulai 0.1, mis. `v0.1.0`). Versi ini berbeda dari [`data-contract/VERSION`](../data-contract/VERSION) yang menandai versi standar data contract, bukan versi aplikasi.
 
+BeeScout di-self-host dengan Docker Compose; rollout bertahap berbasis persentase pengguna dan feature flag umumnya tidak berlaku di sini.
+
 ## Aturan berhenti
 
 - **Satu gerbang gagal = rilis berhenti.** Jangan membuat tag.
@@ -105,9 +107,9 @@ Cek **privat** di GitHub: halaman keamanan repository (Dependabot alerts dan Sec
 grep -nE '^(migrate-[a-z0-9-]+|dedupe-contracts):' Makefile
 ```
 
-**Hasil yang diharapkan**: setiap migrasi yang wajib dijalankan pengguna pada rilis ini (target `migrate-*`/`dedupe-contracts` yang relevan dengan perubahan di `[Unreleased]`) disebut dengan perintah `make`-nya di catatan rilis/`CHANGELOG.md`, termasuk sifat dry-run bawaan dan `APPLY=1` untuk menjalankannya.
+**Hasil yang diharapkan**: setiap migrasi yang wajib dijalankan pengguna pada rilis ini (target `migrate-*`/`dedupe-contracts` yang relevan dengan perubahan di `[Unreleased]`) disebut dengan perintah `make`-nya di catatan rilis/`CHANGELOG.md`, termasuk sifat dry-run bawaan dan `APPLY=1` untuk menjalankannya. Bila rilis memuat migrasi, catatan rilis juga wajib menyebut **backup database sebelum migrasi** dan **cara kembali ke versi lama** (tag stabil sebelumnya dan restore dump bila data berubah), sesuai bagian [Membatalkan rilis](#5-membatalkan-rilis).
 
-**Bila ada migrasi yang belum disebut: berhenti, jangan membuat tag.** Tambahkan ke `CHANGELOG.md`/catatan rilis lewat PR, merge, lalu ulangi dari gerbang 1.
+**Bila ada migrasi yang belum disebut, atau backup dan cara kembali ke versi lama tidak tercantum: berhenti, jangan membuat tag.** Tambahkan ke `CHANGELOG.md`/catatan rilis lewat PR, merge, lalu ulangi dari gerbang 1.
 
 ### 10. Uji coba per persona
 
@@ -131,9 +133,18 @@ Semua gerbang di atas sudah hijau.
 2. Bila perlu, perbarui [ROADMAP.md](../ROADMAP.md) ("Now" → "Done").
 3. Buka PR ke `main`, tunggu CI hijau dan review sesuai [GOVERNANCE.md](../GOVERNANCE.md), lalu squash-merge (hanya maintainer yang merge).
 
-### 2. Tag di commit hasil merge
+### 2. Tunggu CI hijau di commit hasil merge, lalu tag
 
-Setelah PR merge dan `main` sudah berisi commit hasil merge:
+Sebelum membuat tag, pastikan CI di commit hasil merge CHANGELOG sudah hijau — perintah yang sama dengan gerbang 2:
+
+```bash
+gh run list --workflow ci.yml --branch main --limit 1
+gh run view <run-id> --exit-status
+```
+
+**Bila merah: berhenti, jangan membuat tag, dan kembali ke gerbang 1.** Perbaiki lewat PR, merge, lalu ulangi dari gerbang pertama.
+
+Setelah CI hijau dan `main` sudah berisi commit hasil merge:
 
 ```bash
 git switch main

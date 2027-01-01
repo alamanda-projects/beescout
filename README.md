@@ -414,6 +414,7 @@ beescout/
 | Dokumen | Isi |
 |---|---|
 | [AGENTS.md](AGENTS.md) | Konvensi kode, guardrails AI, gotchas teknis |
+| [.claude/skills/](.claude/skills/) | Skill agent bersama: alur kerja BeeScout dan dua skill upstream yang terbukti membantu ([ADR-0010](docs/adr/0010-adopt-agent-skills.md)) |
 | [docs/personas.md](docs/personas.md) | 4 persona pengguna BeeScout |
 | [docs/glossary.md](docs/glossary.md) | Kamus istilah teknis ↔ bisnis |
 | [docs/sdlc.md](docs/sdlc.md) | Alur lengkap issue → release |

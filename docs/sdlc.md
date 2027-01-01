@@ -82,7 +82,7 @@ Setiap tahap punya **input → aktivitas → output** yang eksplisit.
 - Naming branch: `<type>/<issue-number>-<kata-kunci>`
   - Contoh: `feat/1-tooltip-bilingual`, `fix/12-login-timeout`, `docs/adr-0003-impact`
   - Types: `feat | fix | docs | refactor | test | chore`
-- Implementasi mengikuti konvensi di [AGENTS.md](../AGENTS.md)
+- Implementasi mengikuti konvensi di [AGENTS.md](../AGENTS.md). Skill agent bersama ada di `.claude/skills/` — hanya yang terbukti membantu ([ADR-0010](adr/0010-adopt-agent-skills.md)); memakai AI atau skill tidak wajib, yang wajib Definition of Done.
 - Commit kecil dan sering, pesan jelas
 
 **AI Usage**: penuh disambut. Lihat [CONTRIBUTING.md — Cara Berkolaborasi dengan AI](../CONTRIBUTING.md#cara-berkolaborasi-dengan-ai).

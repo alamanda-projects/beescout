@@ -35,17 +35,12 @@ Step-by-step workflows live in [`.claude/skills/`](.claude/skills/). Claude Code
 | Deciding what to work on next | `triage-issues` |
 | Opening a PR | `prepare-pr` |
 | Cleaning up after a merge | `cleanup-branches` |
-| The requirement is unclear or the feature is new | `beescout-spec-driven-development` |
 | The work needs more than one PR | `beescout-planning-and-task-breakdown` |
-| Changing behavior | `beescout-test-driven-development` |
-| Something is broken | `beescout-debugging-and-error-recovery` |
-| Touching auth, access, SA keys, user input, or integrations | `beescout-security-and-hardening` |
-| Removing or migrating a field, role, or endpoint | `beescout-deprecation-and-migration` |
-| Reviewing a diff | `beescout-code-review-and-quality` |
 | High-stakes decisions only: access, migration, schema, irreversible | `beescout-doubt-driven-development` |
-| Preparing a release | `beescout-shipping-and-launch` |
 
-**Precedence when instructions disagree**: this file, then the four BeeScout skills, then the `beescout-*` skills. The `beescout-*` skills are adapted copies of [addyosmani/agent-skills](https://github.com/addyosmani/agent-skills); see [ADR-0010](docs/adr/0010-adopt-agent-skills.md).
+The rest of the work — specs, TDD, debugging, security, migrations, review, and release — lives in the rules below and in [docs/sdlc.md](docs/sdlc.md) and [docs/release.md](docs/release.md).
+
+**Precedence when instructions disagree**: this file, then the four BeeScout workflow skills, then the two retained `beescout-*` skills (`beescout-planning-and-task-breakdown` and `beescout-doubt-driven-development`). The `beescout-*` skills are adapted copies of [addyosmani/agent-skills](https://github.com/addyosmani/agent-skills); only the upstream skills that changed the outcome are kept — see [ADR-0010](docs/adr/0010-adopt-agent-skills.md).
 
 Using AI or these skills is optional. What every PR must meet is the Definition of Done below.
 
@@ -58,6 +53,9 @@ The maintainer (single, [@haninp](https://github.com/haninp)) operates **brainst
 - **Language**: Maintainer writes in Bahasa Indonesia. Reply in the same language. User-facing UI strings are Indonesian (follow [docs/glossary.md](docs/glossary.md)); code identifiers, file names, commit subjects, and PR titles stay in English (conventional-commit style).
 - **PR is the unit of delivery** — every change goes through a PR, even one-line fixes. Maintainer reviews & merges from mobile (GitHub mobile app).
 - **Issues are the source of truth** for pending work — not chat history, not memory. If a non-trivial decision emerges mid-task, leave a comment on the relevant issue/PR before the chat moves on. Future agents (cloud or local) read issues, not transcripts.
+- **Specs and plans live in GitHub issues** — not `SPEC.md`, `spec/`, or `tasks/`. Architectural decisions go in `docs/adr/`.
+- **Security reports are private** — report exploitable vulnerabilities per [SECURITY.md](SECURITY.md), never in a public issue, PR, commit, or changelog.
+- **One bug per PR** — a different bug found along the way gets its own issue, not a ride in the same PR.
 - **`docs/sdlc.md`** is the canonical lifecycle. Skip steps only when the change is truly trivial (typo, comment fix).
 
 ### Definition of Done (before opening a PR)
@@ -69,11 +67,14 @@ The maintainer (single, [@haninp](https://github.com/haninp)) operates **brainst
 5. **PR description** includes: short summary, "Closes #N" trailer, test plan checklist.
 6. **CHANGELOG updated**: a PR whose title is `feat`, `fix`, or breaking must add a non-empty entry under `[Unreleased]` in `CHANGELOG.md` (enforced by `scripts/check-changelog.sh` in CI); add the `skip-changelog` label only when the change genuinely needs no user-facing note.
 7. **Branch naming**: `<type>/<issue#>-<slug>` where `type` ∈ `fix | feat | chore | docs | refactor`. Example: `fix/12-unique-contract-number`.
-8. **Squash-merge only** (project default). The branch is deleted on merge.
+8. **Squash-merge only** (project default). The branch is deleted on merge; branch commit history does not need tidying.
 
 ### Bug fix, self-review, and runtime evidence
 
 - **Bug fix starts with a failing test.** Write the test that reproduces the bug, run it and see it fail, then fix. The frontends have no unit test runner: for a UI-only bug, write the reproduction steps and run them in the browser before and after the fix.
+- **The suspected cause in an issue is a hypothesis.** Prove it before fixing; the failing test or reproduction is the proof.
+- **Check Common Troubleshooting first** for Docker, MongoDB, and hot-reload failures (section below).
+- **Both frontends have twin components.** When fixing a bug or changing shared UI, check the other app for the same bug and fix it there too (or say why it does not apply).
 - **Review your own diff before opening a PR.** Read `git diff main...HEAD` for correctness (edge cases, error paths), readability, fit with existing patterns, security (input, role gating, secrets), and performance (unbounded queries, N+1). The maintainer reviews from a phone, so don't rely on that review to catch what you can.
 - **Show runtime evidence when behavior changes.** Passing tests and `tsc` are not enough for a UI or API change: run `make dev`, exercise it, and put the output or screenshot in the PR. If you could not run it, say so in the PR.
 
@@ -91,12 +92,15 @@ Write the plan as a comment on the issue **before** writing code. A plan should 
 - **JWT tokens** live in httpOnly cookies — never localStorage. Default access token expiry: 180 minutes (3 hours).
 - **Status, peran, dan domain dibaca dari DB per request**: `token_verification` memuat ulang user aktif dari `dgrusr` setiap request (bukan percaya klaim token). User nonaktif/terhapus → 401. SA Key mengikuti pembuatnya: peran & domain efektif diambil dari dokumen `generated_by` saat ini, dan key ditolak bila pembuatnya nonaktif.
 - **MongoDB collections** are configured via env (`MONGODB_COL_*`). Common ones: `dgr` (contracts), `dgrusr` (users), `approvals`, `domains` (standardised team domains — see below). See `core/connection.py`.
+- **MongoDB injection**: inputs can carry query operators such as `$ne`, `$where`, or `$gt`. Never pass raw user input as a MongoDB filter; shape and validate it first. SQL-injection examples from general guides do not apply here.
 - **`data_domain` is an access key** — a contract is visible to a team when one of its `metadata.stakeholders[]` with `role` ∈ (`consumer`, `producer`) has a `username` whose user's `data_domain` equals the team slug (ADR-0007 / `derive_team_scope()`). `metadata.consumer[].name` is documentary only and **no longer** used for access (the legacy exact-string match was removed in #94 Phase 3). The `domains` collection (managed via `/domain/*`, admin only) is the curated source of valid slugs. New user create/edit validates `data_domain` against it through `validate_data_domain()` in `main.py` — but validation is **skipped while the `domains` collection is empty** (backward compatible). Slugs are lowercase, hyphenated (`slugify_domain()`); domains are soft-deleted (`is_active: false`), never hard-deleted.
 - **Role gating dependencies**: use the helpers in `main.py` — `require_root`, `require_admin`, `require_any`. Don't re-implement role checks inline.
 - **Validasi nilai kontrak saat tulis** (#184 / ADR-0008): `contract_value_errors()` di `repository/app/core/contract_rules.py` memeriksa enum/rentang/tanggal/keunikan kolom (ketat saat menulis, longgar saat membaca — model Pydantic tidak diperketat). Dipanggil sesudah pemeriksaan wajib di `/datacontract/add`, `/datacontract/update`, `/contracts/validate-yaml`, dan `/contracts/import-yaml`; `vote_approval` sengaja tidak memeriksanya. Aturan baru/ubah nilai enum ada di modul ini, bukan di handler.
-- **SA Key scope** (#144): key ber-`scopes` bersifat deny-by-default. Endpoint baru tertutup sampai didaftarkan di `SA_SCOPES` (`core/verificator.py`); jangan pernah memasukkan endpoint tulis ke scope `*:read`. Rahasia ber-entropi tinggi yang panjang (mis. JWT) **jangan** di-hash dengan bcrypt — hanya 72 byte pertama yang dibaca.
+- **SA Key scope** (#144): key ber-`scopes` bersifat deny-by-default. Endpoint baru tertutup sampai didaftarkan di `SA_SCOPES` (`core/verificator.py`); jangan pernah memasukkan endpoint tulis ke scope `*:read`.
+- **Hash:** password memakai bcrypt. Rahasia ber-entropi tinggi yang panjang (mis. JWT) **jangan** di-hash dengan bcrypt — hanya 72 byte pertama yang dibaca.
 - **Timestamp dihitung per request**: panggil `datetime.now()` di dalam handler. Jangan simpan hasilnya di variabel level modul — nilainya beku sejak server start.
-- **Webhook kontrak** (#147): endpoint baru yang menulis kontrak wajib memanggil `enqueue_contract_event` sesudah tulis berhasil.
+- **Webhook kontrak** (#147): endpoint baru yang menulis kontrak wajib memanggil `enqueue_contract_event` sesudah tulis berhasil. `WEBHOOK_URL` + `WEBHOOK_SECRET`, tanda tangan HMAC-SHA256, redirect tidak diikuti, isi pesan hanya metadata (`eventId`, `contractId`, `version`, `updatedAt`, `changeType`), antrean tersimpan di database dengan percobaan ulang — detail di [docs/integration-api.md](docs/integration-api.md).
+- **Data migrations**: scripts mirror `repository/scripts/migrate_*.py` — dry-run by default, `--apply` to run, idempotent, with a `make` target. If rollback is impossible, provide a backup and a dry-run on a copy of the data, and state both in the PR.
 - **Endpoint naming**: lowercase + slash-separated noun + verb (e.g., `/datacontract/lists`, `/user/create`, `/approval/{id}/vote`).
 
 ### Quick reference: Access Levels
@@ -246,7 +250,7 @@ For `metadata.version` (the contract's own version):
 - **Minor** (`1.0.0 → 1.1.0`): new optional fields added, backward-compatible
 - **Major** (`1.0.0 → 2.0.0`): breaking change — field renamed, required field added, type changed
 
-If a Pydantic model change would break existing saved contracts (stored as MongoDB documents), it is a **major** change and requires a migration script.
+If a Pydantic model change would break existing saved contracts (stored as MongoDB documents), it is a **major** change, needs an ADR, and requires a migration script.
 
 ---
 
@@ -269,7 +273,13 @@ make test-fe-admin  # tsc --noEmit
 make test-fe-user   # tsc --noEmit
 ```
 
-Tests use `httpx.AsyncClient` + `unittest.mock` — no real MongoDB needed. All new routes should have a corresponding test in `repository/tests/`.
+Backend tests can also run directly:
+
+```bash
+cd repository && ../.venv/bin/python -m pytest tests/ -q
+```
+
+They need `.env` at the repo root (copy from `.env.example`); without it they fail with `UndefinedValueError`. Tests use `httpx.AsyncClient` + `unittest.mock` — no real MongoDB needed. Mirror existing tests in `repository/tests/`; all new routes should have a corresponding test there. Contract value rules are tested in `repository/tests/test_contract_rules.py` (a write path that skips `contract_value_errors()` must fail a test), and the CHANGELOG check is tested in `repository/tests/test_changelog_check.py`.
 
 ---
 

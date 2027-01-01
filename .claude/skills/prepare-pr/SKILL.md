@@ -68,7 +68,7 @@ Subject English conventional-commit. Jelaskan WHY + pendekatan (mis. "strict-wri
 
 ## 5. Review diff sendiri (sebelum push)
 
-Maintainer review dari HP, jadi jangan mengandalkan review itu untuk menangkap hal yang bisa kamu tangkap sendiri. Pakai skill `beescout-code-review-and-quality`. Baca `git diff main...HEAD` utuh, cek:
+Maintainer review dari HP, jadi jangan mengandalkan review itu untuk menangkap hal yang bisa kamu tangkap sendiri. Ikuti `AGENTS.md` — Definition of Done, konvensi Backend/Frontend, dan bagian "Bug fix, self-review, and runtime evidence". Baca `git diff main...HEAD` utuh, cek:
 
 - **Correctness**: edge case, jalur error, apakah test-nya benar-benar menguji perubahan ini.
 - **Keterbacaan**: nama jelas, tidak ada sisa debug / kode mati, tidak ada perubahan di luar scope.
