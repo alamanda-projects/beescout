@@ -167,9 +167,9 @@ function SentenceRuleBuilder({
       if (p.type === 'number') {
         const n = Number(val)
         if (isNaN(n)) { errs[p.key] = 'Harus berupa angka'; continue }
-        if (p.min_value !== undefined && n < p.min_value)
+        if (p.min_value != null && n < p.min_value)
           errs[p.key] = `Minimal ${p.min_value}`
-        if (p.max_value !== undefined && n > p.max_value)
+        if (p.max_value != null && n > p.max_value)
           errs[p.key] = `Maksimal ${p.max_value}`
       }
     }

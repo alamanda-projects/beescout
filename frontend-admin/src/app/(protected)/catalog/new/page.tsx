@@ -23,6 +23,7 @@ import { Separator } from '@/components/ui/separator'
 import { toast } from 'sonner'
 import { ArrowLeft, Plus, Trash2, Loader2 } from 'lucide-react'
 import { DIMENSION_LABELS } from '@/types/rule_catalog'
+import { optionalNumber } from '@/lib/zod-helpers'
 
 // ─── Schema ───────────────────────────────────────────────────────────────────
 
@@ -32,8 +33,8 @@ const paramSchema = z.object({
   type:      z.enum(['text', 'number', 'select', 'multi', 'date']),
   required:  z.boolean(),
   hint:      z.string().optional(),
-  min_value: z.coerce.number({ error: 'Harus berupa angka' }).optional(),
-  max_value: z.coerce.number({ error: 'Harus berupa angka' }).optional(),
+  min_value: optionalNumber('Harus berupa angka'),
+  max_value: optionalNumber('Harus berupa angka'),
   options:   z.array(z.object({ value: z.string().min(1, 'Wajib diisi'), label: z.string().min(1, 'Wajib diisi') })).optional(),
 })
 

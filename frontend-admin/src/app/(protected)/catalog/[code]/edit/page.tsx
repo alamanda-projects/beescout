@@ -22,6 +22,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { toast } from 'sonner'
 import { ArrowLeft, Plus, Trash2, Loader2 } from 'lucide-react'
 import { DIMENSION_LABELS, type RuleParam } from '@/types/rule_catalog'
+import { optionalNumber } from '@/lib/zod-helpers'
 
 // ─── Schema ───────────────────────────────────────────────────────────────────
 
@@ -31,8 +32,8 @@ const paramSchema = z.object({
   type:      z.enum(['text', 'number', 'select', 'multi', 'date']),
   required:  z.boolean(),
   hint:      z.string().optional(),
-  min_value: z.coerce.number({ error: 'Harus berupa angka' }).optional(),
-  max_value: z.coerce.number({ error: 'Harus berupa angka' }).optional(),
+  min_value: optionalNumber('Harus berupa angka'),
+  max_value: optionalNumber('Harus berupa angka'),
   options:   z.array(z.object({ value: z.string().min(1, 'Wajib diisi'), label: z.string().min(1, 'Wajib diisi') })).optional(),
 })
 
@@ -48,9 +49,9 @@ const schema = z.object({
 
 type FormValues = z.infer<typeof schema>
 
-// Server menyimpan isian opsional parameter sebagai `null`, sedangkan skema
-// form hanya menerima `undefined` (null pada min_value/max_value akan
-// di-coerce menjadi 0). Samakan bentuk data untuk reset dan replace.
+// Server menyimpan isian opsional parameter sebagai `null`, sedangkan isian
+// form kosong direpresentasikan `undefined`. Samakan bentuk data untuk reset
+// dan replace agar isian kosong tetap tampil kosong.
 const toFormParams = (params: RuleParam[]) =>
   params.map(p => ({
     ...p,

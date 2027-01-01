@@ -22,8 +22,8 @@ export interface RuleParam {
   type: ParamType
   required: boolean
   options?: RuleParamOption[]   // untuk type=select/multi
-  min_value?: number            // validasi angka
-  max_value?: number
+  min_value?: number | null     // validasi angka (#234: null = tanpa batas)
+  max_value?: number | null
   hint?: string
 }
 
