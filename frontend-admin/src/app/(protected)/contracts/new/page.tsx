@@ -424,11 +424,15 @@ export default function NewContractPage() {
   const nextStep = async () => {
     // Index = step. Hanya step 0 (Informasi Dasar) punya field wajib;
     // SLA/Pemangku/Struktur Data/Koneksi semuanya opsional.
+    // #230: di langkah Pemangku, periksa tanggal berakhir tiap stakeholder
+    // (tanggal terbalik) tanpa menambah pemeriksaan isian lain di langkah itu.
+    const stakeholderDateOutFields = (form.getValues('metadata.stakeholders') ?? [])
+      .map((_, i) => `metadata.stakeholders.${i}.date_out`)
     const fieldsPerStep: (keyof FormData | string)[][] = [
       ['standard_version', 'contract_number', 'metadata.version', 'metadata.type', 'metadata.name', 'metadata.owner', 'metadata.effective_date', 'metadata.expiry_date', 'metadata.description.purpose', 'metadata.description.usage'],
       // #102 PR-B slice 5: SLA spec-YES wajib — validasi di step ini sebelum lanjut.
       ['metadata.sla.availability_start', 'metadata.sla.availability_end', 'metadata.sla.availability_unit', 'metadata.sla.frequency', 'metadata.sla.frequency_unit', 'metadata.sla.retention', 'metadata.sla.frequency_cron'],
-      [], [], [],
+      stakeholderDateOutFields, [], [],
     ]
     const valid = await form.trigger((fieldsPerStep[step] ?? []) as any)
     if (valid) setStep(s => Math.min(s + 1, STEPS.length - 1))
