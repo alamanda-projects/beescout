@@ -61,16 +61,50 @@ def _cookie(token):
     return {"Cookie": f"access_token=Bearer {token}"}
 
 
+def _active_user(username="pembuat", level="admin", domain="admin"):
+    return {
+        "username": username,
+        "type": "user",
+        "is_active": True,
+        "group_access": level,
+        "data_domain": domain,
+    }
+
+
+def _find_one_db(*docs):
+    async def _find_one(query, *args, **kwargs):
+        for doc in docs:
+            if query.get("type") is not None and doc.get("type") != query["type"]:
+                continue
+            if all(
+                doc.get(key) == value
+                for key, value in query.items()
+                if key != "type"
+            ):
+                return doc
+        return None
+
+    return _find_one
+
+
 def _sa_session(mocks, **doc_extra):
     """Pasang dokumen SA di mock DB dan kembalikan header sesi SA-nya."""
     client_id = cn_generator()
-    mocks["usr"].find_one.return_value = _sa_doc(client_id, **doc_extra)
+    mocks["usr"].find_one.side_effect = _find_one_db(
+        _sa_doc(client_id, **doc_extra), _active_user()
+    )
     return client_id, _cookie(create_jwt_token_sakey(_claims(client_id), 5))
 
 
-def _user_session(level="admin", username="pembuat"):
+def _user_session(
+    mocks=None, level="admin", username="pembuat", sa_docs=()
+):
     from app.core.generator import create_jwt_token
 
+    if mocks is not None:
+        mocks["usr"].find_one.side_effect = _find_one_db(
+            *sa_docs, _active_user(username, level)
+        )
     return _cookie(
         create_jwt_token(
             {"usr": username, "lvl": level, "sts": True, "tim": "admin"}, 5
@@ -92,8 +126,8 @@ async def test_login_rejects_key_that_only_shares_prefix_legacy(client):
     ac, mocks = client
     cid = cn_generator()
     real = create_private_key(_claims(cid), sa_exp)
-    mocks["usr"].find_one.return_value = _sa_doc(
-        cid, private_key=Hasher.get_password_hash(real)
+    mocks["usr"].find_one.side_effect = _find_one_db(
+        _sa_doc(cid, private_key=Hasher.get_password_hash(real)), _active_user()
     )
 
     res = await ac.post(
@@ -109,8 +143,8 @@ async def test_login_still_accepts_genuine_legacy_key(client):
     ac, mocks = client
     cid = cn_generator()
     real = create_private_key(_claims(cid), sa_exp)
-    mocks["usr"].find_one.return_value = _sa_doc(
-        cid, private_key=Hasher.get_password_hash(real)
+    mocks["usr"].find_one.side_effect = _find_one_db(
+        _sa_doc(cid, private_key=Hasher.get_password_hash(real)), _active_user()
     )
 
     res = await ac.post(
@@ -137,7 +171,7 @@ async def test_private_key_is_not_a_session_token(client):
 async def test_create_scoped_key_then_login(client):
     ac, mocks = client
 
-    res = await ac.get("/sakey/create?scope=contracts:read", headers=_user_session())
+    res = await ac.get("/sakey/create?scope=contracts:read", headers=_user_session(mocks))
     assert res.status_code == 200, res.text
     body = res.json()
     assert body["scopes"] == ["contracts:read"]
@@ -146,7 +180,7 @@ async def test_create_scoped_key_then_login(client):
     assert stored["scopes"] == ["contracts:read"]
     assert body["private_key"] not in stored.values()
 
-    mocks["usr"].find_one.return_value = stored
+    mocks["usr"].find_one.side_effect = _find_one_db(stored, _active_user())
     login = await ac.post(
         "/login/midware",
         json={"client_id": body["client_id"], "private_key": body["private_key"]},
@@ -167,7 +201,7 @@ async def test_create_scoped_key_then_login(client):
 async def test_create_without_scope_stays_unscoped(client):
     ac, mocks = client
 
-    res = await ac.get("/sakey/create", headers=_user_session())
+    res = await ac.get("/sakey/create", headers=_user_session(mocks))
 
     assert res.status_code == 200, res.text
     assert "scopes" not in mocks["usr"].insert_one.await_args.args[0]
@@ -177,7 +211,7 @@ async def test_create_without_scope_stays_unscoped(client):
 async def test_create_rejects_unknown_scope(client):
     ac, mocks = client
 
-    res = await ac.get("/sakey/create?scope=contracts:write", headers=_user_session())
+    res = await ac.get("/sakey/create?scope=contracts:write", headers=_user_session(mocks))
 
     assert res.status_code == 422
     mocks["usr"].insert_one.assert_not_awaited()
@@ -259,9 +293,11 @@ async def test_revoked_key_session_is_rejected(client):
 @pytest.mark.asyncio
 async def test_owner_can_revoke(client):
     ac, mocks = client
-    mocks["usr"].find_one.return_value = _sa_doc("cid123")
+    headers = _user_session(
+        mocks, "developer", sa_docs=[_sa_doc("cid123")]
+    )
 
-    res = await ac.delete("/sakey/cid123", headers=_user_session("developer"))
+    res = await ac.delete("/sakey/cid123", headers=headers)
 
     assert res.status_code == 200, res.text
     assert mocks["usr"].update_one.await_args.args[1]["$set"]["is_active"] is False
@@ -270,11 +306,11 @@ async def test_owner_can_revoke(client):
 @pytest.mark.asyncio
 async def test_other_user_cannot_revoke(client):
     ac, mocks = client
-    mocks["usr"].find_one.return_value = _sa_doc("cid123")
-
-    res = await ac.delete(
-        "/sakey/cid123", headers=_user_session("developer", "orang_lain")
+    headers = _user_session(
+        mocks, "developer", "orang_lain", sa_docs=[_sa_doc("cid123")]
     )
+
+    res = await ac.delete("/sakey/cid123", headers=headers)
 
     assert res.status_code == 404
     mocks["usr"].update_one.assert_not_awaited()
@@ -283,9 +319,11 @@ async def test_other_user_cannot_revoke(client):
 @pytest.mark.asyncio
 async def test_root_can_revoke_other_users_key(client):
     ac, mocks = client
-    mocks["usr"].find_one.return_value = _sa_doc("cid123")
+    headers = _user_session(
+        mocks, "root", "root_user", sa_docs=[_sa_doc("cid123")]
+    )
 
-    res = await ac.delete("/sakey/cid123", headers=_user_session("root", "root_user"))
+    res = await ac.delete("/sakey/cid123", headers=headers)
 
     assert res.status_code == 200, res.text
     assert mocks["usr"].update_one.await_args.args[1]["$set"]["is_active"] is False
@@ -298,10 +336,13 @@ async def test_expired_key_cannot_log_in(client):
     ac, mocks = client
     cid = cn_generator()
     real = create_private_key(_claims(cid), sa_exp)
-    mocks["usr"].find_one.return_value = _sa_doc(
-        cid,
-        private_key=Hasher.get_password_hash(real),
-        expire_at=datetime.utcnow() - timedelta(days=1),
+    mocks["usr"].find_one.side_effect = _find_one_db(
+        _sa_doc(
+            cid,
+            private_key=Hasher.get_password_hash(real),
+            expire_at=datetime.utcnow() - timedelta(days=1),
+        ),
+        _active_user(),
     )
 
     res = await ac.post(
