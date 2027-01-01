@@ -1,4 +1,4 @@
-FROM mongo:7.0.20-jammy
+FROM mongo:7.0.50-jammy
 
 ARG MONGODB_USER
 ARG MONGODB_PASS
