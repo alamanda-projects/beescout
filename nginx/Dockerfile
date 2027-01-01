@@ -3,7 +3,7 @@
 # File    : nginx/Dockerfile
 # Function: Reverse proxy & security gateway
 # =======================
-FROM nginx:1.27-alpine
+FROM nginx:1.31-alpine
 
 # Remove the default catch-all server block
 RUN rm /etc/nginx/conf.d/default.conf
