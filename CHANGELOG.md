@@ -67,6 +67,7 @@ Kami mengikuti standar [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Setup scripts terpisah**: `scripts/install/setup.sh`, `setup.bat`, `setup-mac.command` dihapus — fungsi auto-generate `.env` dipindah ke `start.sh`/`start.bat` saat first run.
 
 ### Fixed
+- **Tanggal terbalik di form kontrak** (#230): tanggal berakhir yang sebelum tanggal mulai kini ditegur di langkahnya (Informasi Dasar dan Pemangku Kepentingan) saat klik Selanjutnya, di kedua aplikasi, tanpa menunggu Simpan.
 - **Kontrak lama dengan penanda kolom kosong** (#129): kontrak lama yang menyimpan nilai kosong pada `is_nullable`, `is_partition`, `is_clustered`, `is_pii`, atau `is_audit` tetap bisa dibuka dan diedit; nilai kosong dianggap aman (nullable benar, penanda lain salah).
 - **Validasi form email dan form admin** (#122, #123): email stakeholder di form kontrak kini harus berformat benar, dan form user, domain, serta setup memeriksa username, kekuatan password, dan slug domain.
 - **Aturan kualitas dataset di mode Bisnis** (#149): aturan "Tidak Ada Data Ganda" (`distinct_check`) kini memilih kolom dari daftar kolom kontrak, dan "Data Sensitif Dilindungi" (`pii_check`) mendeteksi kolom PII otomatis.
