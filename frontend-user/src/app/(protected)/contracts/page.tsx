@@ -2,6 +2,7 @@
 
 import { useState, useMemo } from 'react'
 import Link from 'next/link'
+import { contractPath } from '@/lib/contract-url'
 import { useQuery } from '@tanstack/react-query'
 import { getContracts } from '@/lib/api/contracts'
 import { getMe } from '@/lib/api/auth'
@@ -124,7 +125,7 @@ export default function ContractsPage() {
                   <TableRow key={c.contract_number} className="cursor-pointer">
                     <TableCell>
                       <div className="flex items-center gap-2 flex-wrap">
-                        <Link href={`/contracts/${c.contract_number}`}>
+                        <Link href={contractPath(c.contract_number)}>
                           <span className="font-medium text-slate-900 hover:text-indigo-600 transition-colors">
                             {c.metadata?.name ?? '-'}
                           </span>
@@ -150,7 +151,7 @@ export default function ContractsPage() {
                       {c.metadata?.version ?? '-'}
                     </TableCell>
                     <TableCell>
-                      <Link href={`/contracts/${c.contract_number}`}>
+                      <Link href={contractPath(c.contract_number)}>
                         <ArrowRight size={15} className="text-muted-foreground hover:text-indigo-600 transition-colors" />
                       </Link>
                     </TableCell>
