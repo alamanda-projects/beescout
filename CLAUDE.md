@@ -68,6 +68,7 @@ Use the plan mode (Claude Code) or write a plan file to `.github/` / comment on 
 - **Validasi nilai kontrak saat tulis** (#184 / ADR-0008): `contract_value_errors()` di `repository/app/core/contract_rules.py` memeriksa enum/rentang/tanggal/keunikan kolom (ketat saat menulis, longgar saat membaca — model Pydantic tidak diperketat). Dipanggil sesudah pemeriksaan wajib di `/datacontract/add`, `/datacontract/update`, `/contracts/validate-yaml`, dan `/contracts/import-yaml`; `vote_approval` sengaja tidak memeriksanya. Aturan baru/ubah nilai enum ada di modul ini, bukan di handler.
 - **SA Key scope** (#144): key ber-`scopes` bersifat deny-by-default. Endpoint baru tertutup sampai didaftarkan di `SA_SCOPES` (`core/verificator.py`); jangan pernah memasukkan endpoint tulis ke scope `*:read`. Rahasia ber-entropi tinggi yang panjang (mis. JWT) **jangan** di-hash dengan bcrypt — hanya 72 byte pertama yang dibaca.
 - **Timestamp dihitung per request**: panggil `datetime.now()` di dalam handler. Jangan simpan hasilnya di variabel level modul — nilainya beku sejak server start.
+- **Webhook kontrak** (#147): endpoint baru yang menulis kontrak wajib memanggil `enqueue_contract_event` sesudah tulis berhasil.
 - **Endpoint naming**: lowercase + slash-separated noun + verb (e.g., `/datacontract/lists`, `/user/create`, `/approval/{id}/vote`).
 
 ### Quick reference: Access Levels

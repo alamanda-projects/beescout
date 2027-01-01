@@ -41,6 +41,8 @@ from app.core.addon_loader import (
     load_sample_contracts_addon,
 )
 from app.core.timestamps import utc_now, parse_utc, format_utc
+from app.core import webhooks as _webhooks
+from app.core.webhooks import enqueue_contract_event
 from app.addons.converters.odcs import beescout_to_odcs_dict
 from app.core.generator import (
     cn_generator,
@@ -84,6 +86,16 @@ except ImportError:  # pragma: no cover - fallback bila LibYAML tidak tersedia
     from yaml import SafeLoader as _YamlSafeLoader
 
 logger = logging.getLogger("beescout")
+
+
+def _contract_metadata_version(contract_doc) -> Optional[str]:
+    metadata = (contract_doc or {}).get("metadata") if isinstance(contract_doc, dict) else None
+    if not isinstance(metadata, dict):
+        return None
+    version = metadata.get("version")
+    if version is None:
+        return None
+    return version if isinstance(version, str) else str(version)
 
 
 def _warn_consumer_without_stakeholders(data) -> None:
@@ -622,6 +634,16 @@ async def bootstrap_setup(user_form: SetupRequest):
 async def ensure_indexes():
     await dccollection.create_index("contract_number", unique=True)
     await domcollection.create_index("name", unique=True)
+
+
+@app.on_event("startup")
+async def start_webhook_worker():
+    await _webhooks.startup_webhooks()
+
+
+@app.on_event("shutdown")
+async def stop_webhook_worker():
+    await _webhooks.shutdown_webhooks()
 
 
 # Auto-seed root account dari env vars saat startup (issue #32).
@@ -1435,9 +1457,16 @@ async def insert_datacontract(
 
     try:
         await dccollection.insert_one(payload)
-        return {"message": "Insert Success"}
     except DuplicateKeyError:
         raise HTTPException(status_code=409, detail=dc_409)
+
+    await enqueue_contract_event(
+        "contract.created",
+        payload.get("contract_number"),
+        _contract_metadata_version(payload),
+        payload["updated_at"],
+    )
+    return {"message": "Insert Success"}
 
 
 @app.put("/datacontract/update", tags=["datacontract"])
@@ -1560,6 +1589,12 @@ async def update_datacontract(
         await dccollection.update_one(
             {"contract_number": contract_number},
             {"$set": payload}
+        )
+        await enqueue_contract_event(
+            "contract.updated",
+            contract_number,
+            _contract_metadata_version(payload),
+            payload["updated_at"],
         )
         return {"message": "Update Success"}
     else:
@@ -3146,6 +3181,12 @@ async def import_yaml_contract(
         )
 
     await dccollection.insert_one(data)
+    await enqueue_contract_event(
+        "contract.created",
+        data["contract_number"],
+        _contract_metadata_version(data),
+        data["updated_at"],
+    )
     saved = await dccollection.find_one(
         {"contract_number": data["contract_number"]}, {"_id": 0}
     )
@@ -3319,6 +3360,12 @@ async def vote_approval(
             await dccollection.update_one(
                 {"contract_number": record.get("contract_number")},
                 {"$set": changes},
+            )
+            await enqueue_contract_event(
+                "contract.updated",
+                record.get("contract_number"),
+                _contract_metadata_version(changes),
+                changes["updated_at"],
             )
             return {"message": "Semua setuju. Perubahan kontrak berhasil diterapkan."}
 
