@@ -221,6 +221,7 @@ function SentenceRuleBuilder({
                 <span className="text-zinc-600">{p.key === 'length' ? 'sebanyak' : p.label.toLowerCase()}</span>
                 <input
                   type="number"
+                  step="any"
                   value={paramValues[p.key] ?? ''}
                   onChange={e => setParamValues(prev => ({ ...prev, [p.key]: e.target.value }))}
                   placeholder={p.hint ?? '0'}
