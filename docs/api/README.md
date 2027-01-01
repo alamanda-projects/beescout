@@ -44,7 +44,7 @@ Setiap endpoint punya `description` yang menyebutkan role yang boleh akses (`req
 | `developer` | sub-set + bisa generate SA key |
 | `user` | sub-set, read-only mostly |
 
-Detail lengkap: [`CLAUDE.md` — Quick reference: Access Levels](../../CLAUDE.md).
+Detail lengkap: [`AGENTS.md` — Quick reference: Access Levels](../../AGENTS.md).
 
 ## Regenerate (untuk kontributor)
 
@@ -54,7 +54,7 @@ Setiap kali ada perubahan endpoint backend (route baru, ganti method/path, ganti
 make regen-postman
 ```
 
-Lalu commit file `docs/api/beescout.postman_collection.json` yang berubah. CLAUDE.md "Definition of Done" mewajibkan langkah ini di setiap PR yang menyentuh API.
+Lalu commit file `docs/api/beescout.postman_collection.json` yang berubah. AGENTS.md "Definition of Done" mewajibkan langkah ini di setiap PR yang menyentuh API.
 
 Script generator: [`repository/scripts/gen_postman.py`](../../repository/scripts/gen_postman.py).
 

@@ -24,7 +24,7 @@ Jika Anda adalah seorang Product Manager, UX Designer, atau Business Analyst, fo
 ### 2. Jalur Pengembang (Coder) — "The Architect"
 Sebagai developer, peran Anda bergeser menjadi "Arsitek" yang memastikan kode yang dihasilkan AI tetap berkualitas tinggi, aman, dan efisien.
 
-- **Code Review:** Tinjau Pull Request (PR) yang dihasilkan oleh kontributor (atau AI mereka). Pastikan mengikuti konvensi di [CLAUDE.md](CLAUDE.md).
+- **Code Review:** Tinjau Pull Request (PR) yang dihasilkan oleh kontributor (atau AI mereka). Pastikan mengikuti konvensi di [AGENTS.md](AGENTS.md).
 - **Core Engine:** Fokus pada optimasi database, keamanan JWT, infrastruktur Docker, atau fitur kompleks yang membutuhkan sentuhan manusia.
 - **Refactoring:** Jika AI mulai membuat kode yang repetitif, bantu merapikannya ke dalam komponen yang lebih modular.
 
@@ -35,7 +35,7 @@ Sebagai developer, peran Anda bergeser menjadi "Arsitek" yang memastikan kode ya
 > **Ringkas di sini, detail di [docs/sdlc.md](docs/sdlc.md)** — dokumen SDLC menjelaskan 7 tahap (Plan → Design → Develop → Test → Review → Merge → Release) dengan Definition of Ready/Done di tiap tahap. Wajib dibaca sebelum kontribusi non-trivial.
 
 ### 1. Memahami Konteks
-Bacalah [README.md](README.md) dan terutama [CLAUDE.md](CLAUDE.md). `CLAUDE.md` adalah "otak" proyek ini yang berisi aturan main bagi AI agar tidak melakukan kesalahan teknis.
+Bacalah [README.md](README.md) dan terutama [AGENTS.md](AGENTS.md). `AGENTS.md` adalah "otak" proyek ini yang berisi aturan main bagi AI agar tidak melakukan kesalahan teknis.
 
 ### 2. Buka Issue Dulu (untuk perubahan non-trivial)
 

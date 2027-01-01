@@ -145,7 +145,7 @@ Saat menulis label/teks yang dilihat persona pengguna:
 
 - **Dokumen di `docs/`** boleh pakai istilah teknis bila konteksnya jelas (mis. `architecture.mmd`)
 - **Dokumen yang dibaca semua kontributor** (`README.md`, `CONTRIBUTING.md`) — pakai padanan bisnis di intro, istilah teknis di section technical
-- **CLAUDE.md** — pakai istilah teknis (audiensnya AI/developer)
+- **AGENTS.md** — pakai istilah teknis (audiensnya AI/developer)
 
 ## Menambah / merevisi entri
 

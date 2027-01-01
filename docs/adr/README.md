@@ -15,6 +15,7 @@
 | [0007](0007-consumer-producer-representation.md) | Konsolidasi Representasi Konsumen/Produser | Diterima | 2026-05-26 |
 | [0008](0008-quality-on-failure.md) | Field `on_failure` per Quality Rule | Diterima | 2026-07-12 |
 | [0009](0009-column-semantic-metadata.md) | Blok `semantic` Opsional per Kolom | Proposed | 2026-07-25 |
+| [0010](0010-adopt-agent-skills.md) | Aturan Agent di AGENTS.md, Skill Upstream yang Terbukti Membantu | Diterima | 2027-01-01 |
 
 ## Status — Legenda
 

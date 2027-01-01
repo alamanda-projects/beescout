@@ -64,7 +64,7 @@ Jika AI digunakan, saya menyatakan:
 
 ## Checklist Reviewer
 
-- [ ] PR mengikuti konvensi di [CLAUDE.md](../CLAUDE.md)
+- [ ] PR mengikuti konvensi di [AGENTS.md](../AGENTS.md)
 - [ ] Tidak ada secret, token, atau kredensial yang masuk ke repo
 - [ ] Tidak menyentuh `LICENSE`, `.env`, atau file generate-only kecuali memang itu fokus PR
 - [ ] `CHANGELOG.md` bagian `[Unreleased]` sudah diperbarui — wajib untuk PR berjudul `feat`, `fix`, atau breaking (atau label `skip-changelog` sudah dipasang bila memang tidak perlu dicatat)

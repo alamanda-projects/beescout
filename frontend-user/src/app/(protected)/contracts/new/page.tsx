@@ -1132,7 +1132,7 @@ export default function NewContractPage() {
               )}
               {ports.map((portField, i) => {
                 // properties (nested array) dikelola via watch+setValue —
-                // useFieldArray dengan nama dinamis dilarang (lihat CLAUDE.md).
+                // useFieldArray dengan nama dinamis dilarang (lihat AGENTS.md).
                 const props = watch(`ports.${i}.properties`) ?? []
                 return (
                   <div key={portField.id} className="p-4 border rounded-lg space-y-3 bg-slate-50">

@@ -7,7 +7,7 @@
 ## Prinsip dasar
 
 - **Issue = source of truth** untuk pekerjaan pending — bukan chat, bukan memory. Agent lain
-  (cloud/lokal) membaca issue, bukan transkrip. (Lihat [CLAUDE.md](../CLAUDE.md).)
+  (cloud/lokal) membaca issue, bukan transkrip. (Lihat [AGENTS.md](../AGENTS.md).)
 - **Bahasa**: judul & istilah teknis dalam English (conventional-commit style); narasi boleh
   Bahasa Indonesia.
 - **Tanggal selalu absolut** (mis. "6 Juni 2026"), bukan "kemarin".
@@ -113,7 +113,7 @@ Apa yang sengaja TIDAK dikerjakan (cegah scope creep).
 Test plan: tests, tsc, qa scripts, regen postman bila perlu.
 
 ## Breaking change?
-Ya/Tidak — kalau ya, butuh migration script (lihat CLAUDE.md).
+Ya/Tidak — kalau ya, butuh migration script (lihat AGENTS.md).
 
 Refs #<epik>   ← atau "Closes #N" kalau issue ini tuntas sendiri
 ```

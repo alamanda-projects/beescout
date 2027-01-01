@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "BeeScout API",
-    "description": "Auto-generated Postman Collection dari FastAPI OpenAPI schema. Jangan edit manual — jalankan `make regen-postman` setelah mengubah endpoint backend (lihat CLAUDE.md DoD). Setup awal & cara login: lihat docs/api/README.md.",
+    "description": "Auto-generated Postman Collection dari FastAPI OpenAPI schema. Jangan edit manual — jalankan `make regen-postman` setelah mengubah endpoint backend (lihat AGENTS.md DoD). Setup awal & cara login: lihat docs/api/README.md.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [

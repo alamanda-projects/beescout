@@ -110,7 +110,7 @@ Untuk ganti password biasa, login → halaman **Profil** — bukan script ini.
 
 BeeScout dikembangkan dengan pendekatan yang unik di dunia Open Source:
 
-1. **AI-Assisted Development** — kode dibangun & dipelihara dengan asistensi AI agent (Claude Code) yang dipandu oleh [`CLAUDE.md`](CLAUDE.md) sebagai guardrail proyek.
+1. **AI-Assisted Development** — kode dibangun & dipelihara dengan asistensi AI agent (Claude Code) yang dipandu oleh [`AGENTS.md`](AGENTS.md) sebagai guardrail proyek.
 2. **Product-First Contribution** — non-coder pun bisa kontribusi: ahli domain mendefinisikan masalah, AI mengeksekusi jadi kode.
 3. **Persona-Driven Design** — setiap fitur dirancang untuk persona spesifik (**Pak Bambang, Bu Retno, Mas Dimas, Mbak Indah**). Lihat [docs/personas.md](docs/personas.md).
 
@@ -413,13 +413,15 @@ beescout/
 
 | Dokumen | Isi |
 |---|---|
-| [CLAUDE.md](CLAUDE.md) | Konvensi kode, guardrails AI, gotchas teknis |
+| [AGENTS.md](AGENTS.md) | Konvensi kode, guardrails AI, gotchas teknis |
+| [.claude/skills/](.claude/skills/) | Skill agent bersama: alur kerja BeeScout dan dua skill upstream yang terbukti membantu ([ADR-0010](docs/adr/0010-adopt-agent-skills.md)) |
 | [docs/personas.md](docs/personas.md) | 4 persona pengguna BeeScout |
 | [docs/glossary.md](docs/glossary.md) | Kamus istilah teknis ↔ bisnis |
 | [docs/sdlc.md](docs/sdlc.md) | Alur lengkap issue → release |
 | [docs/form-buttons.md](docs/form-buttons.md) | Konvensi `type` di tombol form |
 | [docs/credentials.md](docs/credentials.md) | Akun default untuk dev |
 | [docs/ci_cd.md](docs/ci_cd.md) | Alur pengujian otomatis |
+| [docs/release.md](docs/release.md) | Panduan rilis maintainer: gerbang sebelum tag, langkah rilis, rollback |
 
 ### Fitur
 

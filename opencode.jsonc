@@ -1,0 +1,10 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  // Aturan proyek ada di AGENTS.md, skill di .claude/skills/. Keduanya dibaca otomatis.
+  // Aturan terakhir yang cocok yang berlaku.
+  "permissions": [
+    { "action": "shell", "resource": "git push *", "effect": "ask" },
+    // Merge dilakukan maintainer (lihat GOVERNANCE.md).
+    { "action": "shell", "resource": "gh pr merge *", "effect": "deny" }
+  ]
+}

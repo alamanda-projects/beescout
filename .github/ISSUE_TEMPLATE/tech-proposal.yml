@@ -86,7 +86,7 @@ body:
     attributes:
       label: Pengakuan
       options:
-        - label: Saya sudah baca [CLAUDE.md](../blob/main/CLAUDE.md) dan proposal ini selaras dengan konvensi
+        - label: Saya sudah baca [AGENTS.md](../blob/main/AGENTS.md) dan proposal ini selaras dengan konvensi
           required: true
         - label: Saya bersedia membuka PR (sendiri atau lewat AI) jika proposal disetujui
           required: false

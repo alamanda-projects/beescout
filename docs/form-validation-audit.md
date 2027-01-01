@@ -81,7 +81,7 @@ Tiga aturan konsistensi yang ingin dicapai (ringkasan dari issue):
 |---|---|---|---|---|
 | `sla.availability` (alias) | YES (→ start/end/unit) | `optional` | 🔴 🔗 | Tunggu #102 PR-B refactor expose field spec; lalu mandatory-kan |
 | `sla.frequency` (alias) | YES (→ frequency + unit) | `optional` | 🔴 🔗 | Sama |
-| `sla.retention` | YES | `min(1)` (#114 3a ✅) | ✅ | Wajib (melengkapi #135). Backend simpan `retention:int` + `retention_unit:str` terpisah (CLAUDE.md) |
+| `sla.retention` | YES | `min(1)` (#114 3a ✅) | ✅ | Wajib (melengkapi #135). Backend simpan `retention:int` + `retention_unit:str` terpisah (AGENTS.md) |
 | `sla.cron` (`frequency_cron`) | NO | `cronField()` (#114 3a ✅) | ✅ | Validasi sintaks crontab saat diisi |
 
 ### Step "Pemangku" (stakeholders[])

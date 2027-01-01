@@ -12,7 +12,7 @@ Tanpa standar yang ditulis:
 - "Done" punya arti berbeda di setiap orang
 - Saat AI mengeksekusi via Claude Code, AI butuh checklist yang jelas agar hasilnya konsisten
 
-SDLC ini menyatukan semua dokumen workflow yang sudah ada ([CONTRIBUTING.md](../CONTRIBUTING.md), [GOVERNANCE.md](../GOVERNANCE.md), [CLAUDE.md](../CLAUDE.md), [ci_cd.md](ci_cd.md), template issue/PR) ke dalam satu **alur 7 tahap** yang bisa diikuti tanpa lompat-lompat.
+SDLC ini menyatukan semua dokumen workflow yang sudah ada ([CONTRIBUTING.md](../CONTRIBUTING.md), [GOVERNANCE.md](../GOVERNANCE.md), [AGENTS.md](../AGENTS.md), [ci_cd.md](ci_cd.md), template issue/PR) ke dalam satu **alur 7 tahap** yang bisa diikuti tanpa lompat-lompat.
 
 ---
 
@@ -82,7 +82,7 @@ Setiap tahap punya **input → aktivitas → output** yang eksplisit.
 - Naming branch: `<type>/<issue-number>-<kata-kunci>`
   - Contoh: `feat/1-tooltip-bilingual`, `fix/12-login-timeout`, `docs/adr-0003-impact`
   - Types: `feat | fix | docs | refactor | test | chore`
-- Implementasi mengikuti konvensi di [CLAUDE.md](../CLAUDE.md)
+- Implementasi mengikuti konvensi di [AGENTS.md](../AGENTS.md). Skill agent bersama ada di `.claude/skills/` — hanya yang terbukti membantu ([ADR-0010](adr/0010-adopt-agent-skills.md)); memakai AI atau skill tidak wajib, yang wajib Definition of Done.
 - Commit kecil dan sering, pesan jelas
 
 **AI Usage**: penuh disambut. Lihat [CONTRIBUTING.md — Cara Berkolaborasi dengan AI](../CONTRIBUTING.md#cara-berkolaborasi-dengan-ai).
@@ -92,7 +92,7 @@ Setiap tahap punya **input → aktivitas → output** yang eksplisit.
 **Definition of Ready** (sebelum naik ke tahap 4):
 
 - [ ] Kode kompilasi & jalan lokal (`make dev`)
-- [ ] Konvensi kode di [CLAUDE.md](../CLAUDE.md) diikuti
+- [ ] Konvensi kode di [AGENTS.md](../AGENTS.md) diikuti
 - [ ] Tidak ada secret, token, atau kredensial yang di-commit
 - [ ] Glossary/dokumentasi terupdate kalau ada istilah/perilaku baru
 
@@ -172,7 +172,7 @@ BeeScout pre-1.0 — belum ada cadence rilis ketat. Aktivitas yang **tetap dilak
 **Aktivitas**:
 - Update [CHANGELOG.md](../CHANGELOG.md) — bagian "Unreleased". PR berjudul `feat`, `fix`, atau breaking wajib menambah minimal satu baris tidak kosong di bagian ini; pemeriksaan CI (`scripts/check-changelog.sh` lewat workflow `changelog.yml`) menolak PR yang belum melakukannya. Untuk perubahan yang memang tidak perlu dicatat pengguna (mis. hanya dokumen atau internal), pasang label `skip-changelog` pada PR.
 - Bila perubahan signifikan: catat di "Now" → "Done" di [ROADMAP.md](../ROADMAP.md)
-- Untuk milestone (0.1, 0.2, dst): buat git tag + GitHub Release dengan release notes dari CHANGELOG
+- Untuk milestone (0.1, 0.2, dst): buat git tag + GitHub Release dengan release notes dari CHANGELOG. Ikuti gerbang dan urutannya di [docs/release.md](release.md).
 
 **Output**: Repo state yang siap dipakai komunitas.
 
@@ -185,7 +185,7 @@ Sebuah perubahan dianggap **DONE** bila:
 | Kategori | Kriteria |
 |---|---|
 | **Fungsional** | Fitur bekerja sesuai success criteria di issue. Verified via manual + automated test. |
-| **Konvensi** | Kode mengikuti [CLAUDE.md](../CLAUDE.md). UI mengikuti [docs/glossary.md](glossary.md). |
+| **Konvensi** | Kode mengikuti [AGENTS.md](../AGENTS.md). UI mengikuti [docs/glossary.md](glossary.md). |
 | **Dokumentasi** | CHANGELOG bagian `[Unreleased]` diperbarui (wajib untuk PR `feat`/`fix`/breaking, atau label `skip-changelog`). Glossary diupdate kalau ada istilah baru. ADR kalau ada decision arsitektur. |
 | **Persona** | Validated dari sudut pandang persona terdampak (lihat QA Process). |
 | **Otomasi** | CI hijau. PR template terisi. AI Usage Disclosed. |
