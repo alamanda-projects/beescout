@@ -67,7 +67,8 @@ Jika AI digunakan, saya menyatakan:
 - [ ] PR mengikuti konvensi di [CLAUDE.md](../CLAUDE.md)
 - [ ] Tidak ada secret, token, atau kredensial yang masuk ke repo
 - [ ] Tidak menyentuh `LICENSE`, `.env`, atau file generate-only kecuali memang itu fokus PR
-- [ ] Sudah memperbarui dokumentasi terkait (`docs/`, `CHANGELOG.md`) jika perlu
+- [ ] `CHANGELOG.md` bagian `[Unreleased]` sudah diperbarui — wajib untuk PR berjudul `feat`, `fix`, atau breaking (atau label `skip-changelog` sudah dipasang bila memang tidak perlu dicatat)
+- [ ] Dokumentasi terkait (`docs/`) sudah diperbarui bila ada perubahan perilaku atau istilah
 - [ ] Commit message jelas (lihat [CONTRIBUTING.md](../CONTRIBUTING.md))
 
 ## Catatan Tambahan untuk Reviewer

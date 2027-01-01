@@ -69,6 +69,7 @@ PR template akan otomatis muncul. Pastikan mengisi:
 - **Persona terdampak** + link ke issue
 - **AI Usage Disclosure** (lihat section di bawah)
 - **Bukti pengujian** (screenshot atau output `make test`)
+- **CHANGELOG.md** bagian `[Unreleased]` untuk PR berjudul `feat`, `fix`, atau breaking (wajib, diperiksa CI lewat `scripts/check-changelog.sh`); bila perubahan memang tidak perlu dicatat pengguna, beri label `skip-changelog` pada PR
 
 ---
 

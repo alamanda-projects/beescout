@@ -40,8 +40,9 @@ The maintainer (single, [@haninp](https://github.com/haninp)) operates **brainst
 3. **New convention discovered? Document it.** Add a section to this file (and a longer write-up under `docs/` if it deserves one). Future you / future agent will need it.
 4. **API changed? Regenerate the Postman collection.** Any change to a backend endpoint (new endpoint, changed path/method, changed request/response body, removed endpoint) in `repository/app/main.py` or the Pydantic models in `repository/app/model/` **must** include `make regen-postman` and a commit of the resulting [`docs/api/beescout.postman_collection.json`](docs/api/beescout.postman_collection.json). The collection is auto-generated from FastAPI's OpenAPI schema — never hand-edit it. Mention the regen in the PR's test plan checklist. See [`docs/api/README.md`](docs/api/README.md) for details.
 5. **PR description** includes: short summary, "Closes #N" trailer, test plan checklist.
-6. **Branch naming**: `<type>/<issue#>-<slug>` where `type` ∈ `fix | feat | chore | docs | refactor`. Example: `fix/12-unique-contract-number`.
-7. **Squash-merge only** (project default). The branch is deleted on merge.
+6. **CHANGELOG updated**: a PR whose title is `feat`, `fix`, or breaking must add a non-empty entry under `[Unreleased]` in `CHANGELOG.md` (enforced by `scripts/check-changelog.sh` in CI); add the `skip-changelog` label only when the change genuinely needs no user-facing note.
+7. **Branch naming**: `<type>/<issue#>-<slug>` where `type` ∈ `fix | feat | chore | docs | refactor`. Example: `fix/12-unique-contract-number`.
+8. **Squash-merge only** (project default). The branch is deleted on merge.
 
 ### Bug fix, self-review, and runtime evidence
 
