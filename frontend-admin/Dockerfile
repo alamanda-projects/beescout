@@ -4,7 +4,7 @@
 # File    : frontend-admin/Dockerfile
 # =======================
 
-FROM node:20-alpine AS deps
+FROM node:26-alpine AS deps
 WORKDIR /app
 COPY package.json package-lock.json* ./
 # Cache mount: simpan cache npm lintas build → npm ci tidak re-download
@@ -13,7 +13,7 @@ RUN --mount=type=cache,target=/root/.npm npm ci --prefer-offline
 
 # ── Dev stage: hot-reload server (targeted by docker-compose.dev.yml) ─────────
 # Punya node_modules lengkap (termasuk `next` CLI) — runner stage tidak.
-FROM node:20-alpine AS dev
+FROM node:26-alpine AS dev
 WORKDIR /app
 ENV NODE_ENV=development
 COPY --from=deps /app/node_modules ./node_modules
@@ -21,7 +21,7 @@ COPY . .
 EXPOSE 3001
 CMD ["npm", "run", "dev"]
 
-FROM node:20-alpine AS builder
+FROM node:26-alpine AS builder
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
@@ -29,7 +29,7 @@ ARG NEXT_PUBLIC_API_BASE=/api
 ENV NEXT_PUBLIC_API_BASE=$NEXT_PUBLIC_API_BASE
 RUN npm run build
 
-FROM node:20-alpine AS runner
+FROM node:26-alpine AS runner
 WORKDIR /app
 ENV NODE_ENV=production
 RUN addgroup --system --gid 1001 nodejs && \
