@@ -71,8 +71,17 @@ const schema = z.object({
       date_out: z.string().optional(),
     }).refine(
       // #114: tanggal berakhir stakeholder tidak boleh sebelum tanggal mulai.
+      // #230: `when` menjaga aturan tetap jalan saat isian lain belum sah (zod
+      // melewati check objek bila ada isu aborting di objek itu).
       (s) => !s.date_out || s.date_out >= s.date_in,
-      { message: 'Tanggal berakhir harus sama atau setelah tanggal mulai', path: ['date_out'] },
+      {
+        message: 'Tanggal berakhir harus sama atau setelah tanggal mulai',
+        path: ['date_out'],
+        when: ({ value }) => {
+          const s = value as { date_in?: unknown; date_out?: unknown } | null
+          return typeof s?.date_in === 'string' && typeof s?.date_out === 'string'
+        },
+      },
     ))
       .min(1, 'Minimal 1 pemangku kepentingan wajib ditambahkan')
       .refine(
@@ -99,8 +108,17 @@ const schema = z.object({
     })).optional(),
   }).refine(
     // #114: tanggal berakhir tidak boleh sebelum tanggal mulai (ISO → bandingkan string).
+    // #230: `when` menjaga aturan tetap jalan saat isian lain belum sah (zod
+    // melewati check objek bila ada isu aborting di objek itu).
     (m) => !m.effective_date || !m.expiry_date || m.expiry_date >= m.effective_date,
-    { message: 'Tanggal berakhir harus sama atau setelah tanggal mulai', path: ['expiry_date'] },
+    {
+      message: 'Tanggal berakhir harus sama atau setelah tanggal mulai',
+      path: ['expiry_date'],
+      when: ({ value }) => {
+        const m = value as { effective_date?: unknown; expiry_date?: unknown } | null
+        return typeof m?.effective_date === 'string' && typeof m?.expiry_date === 'string'
+      },
+    },
   ),
   model: z.array(z.object({
     column: z.string().min(1, 'Nama kolom wajib diisi'),
