@@ -21,7 +21,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Checkbox } from '@/components/ui/checkbox'
 import { toast } from 'sonner'
 import { ArrowLeft, Plus, Trash2, Loader2 } from 'lucide-react'
-import { DIMENSION_LABELS } from '@/types/rule_catalog'
+import { DIMENSION_LABELS, type RuleParam } from '@/types/rule_catalog'
 
 // ─── Schema ───────────────────────────────────────────────────────────────────
 
@@ -47,6 +47,18 @@ const schema = z.object({
 })
 
 type FormValues = z.infer<typeof schema>
+
+// Server menyimpan isian opsional parameter sebagai `null`, sedangkan skema
+// form hanya menerima `undefined` (null pada min_value/max_value akan
+// di-coerce menjadi 0). Samakan bentuk data untuk reset dan replace.
+const toFormParams = (params: RuleParam[]) =>
+  params.map(p => ({
+    ...p,
+    hint:      p.hint ?? undefined,
+    min_value: p.min_value ?? undefined,
+    max_value: p.max_value ?? undefined,
+    options:   p.options ?? undefined,
+  }))
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
@@ -88,19 +100,20 @@ export default function EditCatalogPage() {
       router.replace('/catalog')
       return
     }
+    const formParams = toFormParams(rule.params ?? [])
     form.reset({
       label:             rule.label,
       description:       rule.description ?? '',
       layer:             rule.layer,
       dimension:         rule.dimension,
       sentence_template: rule.sentence_template,
-      params:            rule.params ?? [],
+      params:            formParams,
     })
-    replaceParams(rule.params ?? [])
+    replaceParams(formParams)
     // Render preview awal pakai data yang baru di-reset.
     const tpl = rule.sentence_template
     let preview = tpl
-    ;(rule.params ?? []).forEach(p => {
+    ;formParams.forEach(p => {
       preview = preview.replaceAll(`{${p.key}}`, p.label ? `[${p.label}]` : `[${p.key}]`)
     })
     setPreviewSentence(preview)
