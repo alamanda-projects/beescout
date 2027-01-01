@@ -116,8 +116,8 @@ def _map_column(col: dict) -> dict:
     })
 
 
-def beescout_to_odcs(contract: dict) -> str:
-    """Konversi satu kontrak BeeScout (dict) → string YAML ODCS v3."""
+def beescout_to_odcs_dict(contract: dict) -> dict:
+    """Konversi satu kontrak BeeScout (dict) → dict dokumen ODCS v3."""
     meta = contract.get("metadata") or {}
     desc = meta.get("description") or {}
     sla = meta.get("sla") or {}
@@ -202,7 +202,12 @@ def beescout_to_odcs(contract: dict) -> str:
         "authoritativeDefinitions": auth_defs,
         "customProperties": top_custom,
     })
+    return odcs
 
+
+def beescout_to_odcs(contract: dict) -> str:
+    """Konversi satu kontrak BeeScout (dict) → string YAML ODCS v3."""
+    odcs = beescout_to_odcs_dict(contract)
     header = (
         "# Data contract di-export dari BeeScout ke format ODCS v3.\n"
         "# Field BeeScout-specific (consumer, consumption_mode, frequency_cron,\n"

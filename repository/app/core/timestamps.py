@@ -23,7 +23,10 @@ def parse_utc(value) -> datetime | None:
     if not isinstance(value, datetime):
         return None
     if value.tzinfo is not None:
-        value = value.astimezone(timezone.utc).replace(tzinfo=None)
+        try:
+            value = value.astimezone(timezone.utc).replace(tzinfo=None)
+        except (OverflowError, ValueError):
+            return None
     return value
 
 
@@ -32,7 +35,7 @@ def format_utc(value: datetime) -> str:
     dt = parse_utc(value)
     if dt is None:
         raise ValueError(f"Waktu tidak valid: {value!r}")
-    return dt.strftime("%Y-%m-%dT%H:%M:%S.") + f"{dt.microsecond // 1000:03d}Z"
+    return dt.isoformat(timespec="milliseconds") + "Z"
 
 
 def utc_now_dt() -> datetime:

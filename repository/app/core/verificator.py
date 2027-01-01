@@ -188,6 +188,8 @@ SA_SCOPES = {
     "contracts:read": {
         ("GET", "/datacontract/lists"),
         ("GET", "/datacontract/{contract_number}/export"),
+        ("GET", "/contracts"),
+        ("GET", "/contracts/{contract_id:path}"),
     },
 }
 SA_ALWAYS_ALLOWED = {("GET", "/sakey/verify"), ("GET", "/sakey/me")}

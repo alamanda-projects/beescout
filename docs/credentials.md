@@ -51,11 +51,11 @@ Identitas mesin untuk integrasi, dibuat oleh `developer`, `admin`, atau `root`.
 
 **Scope** hanya mempersempit hak pembuatnya, tidak pernah menambah. Jangkauan kontrak tetap mengikuti role & tim pembuat.
 
-> ⚠️ **Scope membatasi endpoint, bukan data.** Key `contracts:read` buatan `admin`/`root` bisa melihat daftar dan mengekspor **semua** kontrak. Untuk integrasi yang cukup dengan sebagian data, buat key dari akun `developer`: daftarnya hanya kontrak yang akun itu buat atau kelola, dan export-nya hanya kontrak timnya.
+> ⚠️ **Scope membatasi endpoint, bukan data.** Key `contracts:read` buatan `admin`/`root` bisa melihat daftar (`GET /contracts`, `GET /datacontract/lists`) dan mengekspor **semua** kontrak. Untuk integrasi yang cukup dengan sebagian data, buat key dari akun `developer`: daftar dan detailnya hanya kontrak yang akun itu buat, kelola, atau kontrak timnya; export-nya hanya kontrak timnya.
 
 | Scope | Endpoint yang diizinkan |
 |---|---|
-| `contracts:read` | `GET /datacontract/lists`, `GET /datacontract/{contract_number}/export` |
+| `contracts:read` | `GET /contracts`, `GET /contracts/{contract_id:path}`, `GET /datacontract/lists`, `GET /datacontract/{contract_number}/export` |
 
 `/sakey/verify` dan `/sakey/me` selalu boleh.
 

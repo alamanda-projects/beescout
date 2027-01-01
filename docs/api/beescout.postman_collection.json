@@ -1023,7 +1023,7 @@
             "description": "Cast approve/reject vote. Jika semua setuju → terapkan perubahan.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"vote\": \"string\",\n  \"reason\": null\n}",
+              "raw": "{\n  \"vote\": \"approved\",\n  \"reason\": null\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1189,6 +1189,81 @@
       "name": "07. YAML Import",
       "description": "Validasi & import kontrak format YAML BeeScout standard.",
       "item": [
+        {
+          "name": "GET /contracts — List Contracts",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/contracts",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "contracts"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "domain",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "status",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "updatedSince",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Daftar ringkas kontrak yang terlihat oleh pemanggil (#145)."
+          },
+          "response": []
+        },
+        {
+          "name": "GET /contracts/{contract_id} — Get Contract Detail",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/contracts/:contract_id",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "contracts",
+                ":contract_id"
+              ],
+              "variable": [
+                {
+                  "key": "contract_id",
+                  "value": ""
+                }
+              ]
+            },
+            "description": "Satu kontrak sebagai dokumen ODCS utuh (#145)."
+          },
+          "response": []
+        },
         {
           "name": "GET /converters — List Converters",
           "request": {
