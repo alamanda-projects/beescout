@@ -21,7 +21,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Checkbox } from '@/components/ui/checkbox'
 import { toast } from 'sonner'
 import { ArrowLeft, Plus, Trash2, Loader2 } from 'lucide-react'
-import { DIMENSION_LABELS } from '@/types/rule_catalog'
+import { DIMENSION_LABELS, type RuleParam } from '@/types/rule_catalog'
 
 // ─── Schema ───────────────────────────────────────────────────────────────────
 
@@ -47,6 +47,18 @@ const schema = z.object({
 })
 
 type FormValues = z.infer<typeof schema>
+
+// Server menyimpan isian opsional parameter sebagai `null`, sedangkan skema
+// form hanya menerima `undefined` (null pada min_value/max_value akan
+// di-coerce menjadi 0). Samakan bentuk data untuk reset dan replace.
+const toFormParams = (params: RuleParam[]) =>
+  params.map(p => ({
+    ...p,
+    hint:      p.hint ?? undefined,
+    min_value: p.min_value ?? undefined,
+    max_value: p.max_value ?? undefined,
+    options:   p.options ?? undefined,
+  }))
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
@@ -88,19 +100,20 @@ export default function EditCatalogPage() {
       router.replace('/catalog')
       return
     }
+    const formParams = toFormParams(rule.params ?? [])
     form.reset({
       label:             rule.label,
       description:       rule.description ?? '',
       layer:             rule.layer,
       dimension:         rule.dimension,
       sentence_template: rule.sentence_template,
-      params:            rule.params ?? [],
+      params:            formParams,
     })
-    replaceParams(rule.params ?? [])
+    replaceParams(formParams)
     // Render preview awal pakai data yang baru di-reset.
     const tpl = rule.sentence_template
     let preview = tpl
-    ;(rule.params ?? []).forEach(p => {
+    ;formParams.forEach(p => {
       preview = preview.replaceAll(`{${p.key}}`, p.label ? `[${p.label}]` : `[${p.key}]`)
     })
     setPreviewSentence(preview)
@@ -172,7 +185,12 @@ export default function EditCatalogPage() {
         </p>
       </div>
 
-      <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+      <form
+        onSubmit={form.handleSubmit(onSubmit, () => {
+          toast.error('Ada isian yang belum valid. Periksa kembali form, termasuk bagian parameter.')
+        })}
+        className="space-y-4"
+      >
         {/* Identitas */}
         <Card>
           <CardHeader className="pb-3">
@@ -204,7 +222,7 @@ export default function EditCatalogPage() {
                 <Label className="text-xs">Berlaku di Layer *</Label>
                 <Select
                   value={form.watch('layer')}
-                  onValueChange={v => form.setValue('layer', v as FormValues['layer'])}
+                  onValueChange={v => { if (v) form.setValue('layer', v as FormValues['layer']) }}
                 >
                   <SelectTrigger className="h-9 text-sm">
                     <SelectValue />
@@ -220,7 +238,7 @@ export default function EditCatalogPage() {
                 <Label className="text-xs">Dimensi Kualitas *</Label>
                 <Select
                   value={form.watch('dimension')}
-                  onValueChange={v => form.setValue('dimension', v as FormValues['dimension'])}
+                  onValueChange={v => { if (v) form.setValue('dimension', v as FormValues['dimension']) }}
                 >
                   <SelectTrigger className="h-9 text-sm">
                     <SelectValue />
@@ -286,7 +304,9 @@ export default function EditCatalogPage() {
               </p>
             ) : (
               <div className="space-y-4">
-                {paramFields.map((field, i) => (
+                {paramFields.map((field, i) => {
+                  const paramErrors = form.formState.errors.params?.[i]
+                  return (
                   <div key={field.id} className="rounded-lg border border-zinc-200 p-4 space-y-3">
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-semibold text-zinc-500">Parameter {i + 1}</span>
@@ -308,6 +328,9 @@ export default function EditCatalogPage() {
                           placeholder="length"
                           className="h-8 text-xs font-mono"
                         />
+                        {paramErrors?.key && (
+                          <p className="text-xs text-red-500">{paramErrors.key.message}</p>
+                        )}
                       </div>
                       <div className="space-y-1.5">
                         <Label className="text-xs">Label Bisnis</Label>
@@ -316,6 +339,9 @@ export default function EditCatalogPage() {
                           placeholder="Panjang karakter"
                           className="h-8 text-xs"
                         />
+                        {paramErrors?.label && (
+                          <p className="text-xs text-red-500">{paramErrors.label.message}</p>
+                        )}
                       </div>
                     </div>
                     <div className="grid grid-cols-3 gap-3 items-center">
@@ -323,7 +349,7 @@ export default function EditCatalogPage() {
                         <Label className="text-xs">Tipe Input</Label>
                         <Select
                           value={form.watch(`params.${i}.type`)}
-                          onValueChange={v => form.setValue(`params.${i}.type`, v as FormValues['params'][0]['type'])}
+                          onValueChange={v => { if (v) form.setValue(`params.${i}.type`, v as FormValues['params'][0]['type']) }}
                         >
                           <SelectTrigger className="h-8 text-xs">
                             <SelectValue />
@@ -342,10 +368,16 @@ export default function EditCatalogPage() {
                           <div className="space-y-1.5">
                             <Label className="text-xs">Nilai minimum</Label>
                             <Input type="number" {...form.register(`params.${i}.min_value`)} className="h-8 text-xs" placeholder="1" />
+                            {paramErrors?.min_value && (
+                              <p className="text-xs text-red-500">{paramErrors.min_value.message}</p>
+                            )}
                           </div>
                           <div className="space-y-1.5">
                             <Label className="text-xs">Nilai maksimum</Label>
                             <Input type="number" {...form.register(`params.${i}.max_value`)} className="h-8 text-xs" placeholder="255" />
+                            {paramErrors?.max_value && (
+                              <p className="text-xs text-red-500">{paramErrors.max_value.message}</p>
+                            )}
                           </div>
                         </>
                       )}
@@ -362,8 +394,12 @@ export default function EditCatalogPage() {
                       <Label className="text-xs">Teks bantuan (opsional)</Label>
                       <Input {...form.register(`params.${i}.hint`)} placeholder="Antara 1 – 255 karakter" className="h-8 text-xs" />
                     </div>
+                    {paramErrors?.options && (
+                      <p className="text-xs text-red-500">Daftar pilihan belum valid.</p>
+                    )}
                   </div>
-                ))}
+                  )
+                })}
               </div>
             )}
           </CardContent>
