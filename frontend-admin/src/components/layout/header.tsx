@@ -10,11 +10,18 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem,
   DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { ChevronDown, LogOut, User } from 'lucide-react'
+import { ChevronDown, LogOut, Menu, User } from 'lucide-react'
 import { ROLE_LABELS } from '@/types/user'
 import { toast } from 'sonner'
+import { SIDEBAR_ID } from '@/components/layout/sidebar'
 
-export function Header() {
+interface HeaderProps {
+  menuOpen: boolean
+  onOpenMenu: () => void
+  menuButtonRef: React.RefObject<HTMLButtonElement>
+}
+
+export function Header({ menuOpen, onOpenMenu, menuButtonRef }: HeaderProps) {
   const router = useRouter()
   const { data: user } = useQuery({ queryKey: ['me'], queryFn: getMe, staleTime: 5 * 60 * 1000 })
 
@@ -34,6 +41,17 @@ export function Header() {
   return (
     <header className="h-14 bg-white border-b border-slate-200 flex items-center justify-between px-6 shrink-0">
       <div className="flex items-center gap-2">
+        <button
+          ref={menuButtonRef}
+          type="button"
+          onClick={onOpenMenu}
+          aria-label="Buka menu"
+          aria-expanded={menuOpen}
+          aria-controls={SIDEBAR_ID}
+          className="md:hidden inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+        >
+          <Menu size={20} />
+        </button>
         <Badge variant="warning" className="text-xs">Admin Portal</Badge>
       </div>
 

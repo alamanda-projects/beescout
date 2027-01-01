@@ -1,7 +1,7 @@
 'use client'
 
-import { useEffect } from 'react'
-import { useRouter } from 'next/navigation'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { usePathname, useRouter } from 'next/navigation'
 import { useQuery } from '@tanstack/react-query'
 import { getMe, logout } from '@/lib/api/auth'
 import { Sidebar } from '@/components/layout/sidebar'
@@ -13,11 +13,35 @@ const ADMIN_ROLES = ['admin', 'root']
 
 export default function AdminProtectedLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter()
+  const pathname = usePathname()
+  const [menuOpen, setMenuOpen] = useState(false)
+  const menuButtonRef = useRef<HTMLButtonElement>(null)
   const { data: user, isLoading, isError } = useQuery({
     queryKey: ['me'],
     queryFn: getMe,
     retry: 1,
   })
+
+  const openMenu = useCallback(() => setMenuOpen(true), [])
+  const closeMenu = useCallback((restoreFocus = false) => {
+    setMenuOpen(false)
+    if (restoreFocus) menuButtonRef.current?.focus()
+  }, [])
+
+  // Pindah halaman menutup panel menu di layar sempit.
+  useEffect(() => {
+    setMenuOpen(false)
+  }, [pathname])
+
+  // Layar melebar ke desktop: kembali ke tampilan biasa tanpa latar gelap tertinggal.
+  useEffect(() => {
+    const desktop = window.matchMedia('(min-width: 768px)')
+    const handleChange = (event: MediaQueryListEvent) => {
+      if (event.matches) setMenuOpen(false)
+    }
+    desktop.addEventListener('change', handleChange)
+    return () => desktop.removeEventListener('change', handleChange)
+  }, [])
 
   useEffect(() => {
     if (isLoading) return
@@ -33,7 +57,7 @@ export default function AdminProtectedLayout({ children }: { children: React.Rea
   if (isLoading || (!user && !isError)) {
     return (
       <div className="flex h-screen bg-slate-50 overflow-hidden">
-        <div className="w-60 bg-slate-900 shrink-0" />
+        <div className="hidden md:block w-60 bg-slate-900 shrink-0" />
         <div className="flex flex-col flex-1 p-8 gap-4">
           <Skeleton className="h-8 w-48" />
           <Skeleton className="h-32 w-full" />
@@ -62,11 +86,11 @@ export default function AdminProtectedLayout({ children }: { children: React.Rea
   // walau viewport browser memotong sebagian edge — lebih bulletproof
   // dibanding border saja.
   return (
-    <div className="flex h-screen bg-slate-50 overflow-hidden border-8 border-red-600 shadow-[inset_0_0_0_2px_#7f1d1d]">
-      <Sidebar />
+    <div className="flex h-screen bg-slate-50 overflow-hidden border-8 border-red-600 shadow-[inset_0_0_0_2px_#7f1d1d] relative">
+      <Sidebar open={menuOpen} onClose={closeMenu} />
       <div className="flex flex-col flex-1 min-w-0">
-        <Header />
-        <main className="flex-1 overflow-y-auto p-6">{children}</main>
+        <Header menuOpen={menuOpen} onOpenMenu={openMenu} menuButtonRef={menuButtonRef} />
+        <main className="flex-1 overflow-y-auto p-4 md:p-6">{children}</main>
       </div>
     </div>
   )
