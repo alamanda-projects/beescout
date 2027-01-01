@@ -1,5 +1,5 @@
 from pydantic import BaseModel
-from typing import Dict, List, Optional
+from typing import Dict, List, Literal, Optional
 
 
 class Vote(BaseModel):
@@ -37,5 +37,5 @@ class ApprovalRecord(BaseModel):
 
 
 class VoteRequest(BaseModel):
-    vote: str                 # "approved" | "rejected"
+    vote: Literal["approved", "rejected"]
     reason: Optional[str] = None
