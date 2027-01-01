@@ -1449,6 +1449,45 @@
           "response": []
         }
       ]
+    },
+    {
+      "name": "integration",
+      "description": "",
+      "item": [
+        {
+          "name": "POST /token/verify — Verify User Token",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/token/verify",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "token",
+                "verify"
+              ]
+            },
+            "description": "Verifikasi token user untuk aplikasi luar (#146).\n\nHanya token yang ditandatangani secret & algoritma token user yang sah.\nSemua kegagalan dijawab `{\"active\": false}` tanpa rincian sebab.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"string\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ]
     }
   ],
   "variable": [

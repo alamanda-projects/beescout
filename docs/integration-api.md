@@ -190,6 +190,10 @@ Endpoint tulis (mis. `POST /api/contracts/validate-yaml`,
 `POST /api/contracts/import-yaml`, `POST /api/datacontract/add`) selalu
 ditolak `403` untuk key ber-scope ini.
 
+Scope lain yang tersedia adalah `users:verify` untuk
+`POST /api/token/verify` (lihat bagian 5). Kedua scope boleh digabung pada
+satu key.
+
 Scope hanya mempersempit endpoint, bukan data. Kontrak yang terlihat tetap
 mengikuti peran dan tim pembuat key:
 
@@ -201,7 +205,106 @@ mengikuti peran dan tim pembuat key:
 Untuk integrasi yang hanya boleh melihat sebagian data, buat key dari akun
 `developer` tim yang bersangkutan, bukan dari `admin`.
 
-## 5. Pola sinkron dengan `updatedSince`
+## 5. Mengenali user
+
+Aplikasi luar bisa meminta BeeScout memeriksa token sesi user lewat
+`POST /api/token/verify`. Endpoint ini hanya terbuka untuk SA Key yang
+scope-nya memuat `users:verify` secara eksplisit. Key tanpa scope (akses
+penuh) dan key dengan scope lain tetap ditolak `403`, begitu juga sesi user
+biasa.
+
+### Membuat key `users:verify`
+
+Buat key dari sesi akun `developer`, `admin`, atau `root` seperti biasa.
+Scope boleh digabung dengan `contracts:read`:
+
+```bash
+# hanya verifikasi user
+curl -s -b sesi.txt \
+  -X POST "https://admin.example.com/api/sakey/create?scope=users:verify"
+
+# digabung dengan baca kontrak
+curl -s -b sesi.txt \
+  -X POST "https://admin.example.com/api/sakey/create?scope=contracts:read&scope=users:verify"
+```
+
+Tukar `client_id` dan `private_key` menjadi sesi SA lewat `/login/midware`
+(lihat bagian 2). Sesi SA itulah yang dikirim sebagai cookie pada permintaan
+verifikasi.
+
+### Contoh permintaan dan jawaban
+
+```bash
+curl -s -b sesi-sa.txt \
+  -X POST "https://admin.example.com/api/token/verify" \
+  -H "Content-Type: application/json" \
+  -d '{"token":"TOKEN_SESI_USER"}'
+```
+
+`TOKEN_SESI_USER` adalah token sesi user yang dikeluarkan BeeScout. Awalan
+`Bearer ` boleh disertakan dan akan dibuang sebelum diperiksa.
+
+Bila token sah dan akunnya aktif:
+
+```json
+{
+  "active": true,
+  "username": "USERNAME",
+  "name": "Nama Lengkap",
+  "role": "developer",
+  "domain": "tim-a",
+  "email": "user@example.com"
+}
+```
+
+`email` hanya muncul bila alamat email tersimpan sebagai string terisi pada
+akun tersebut. `role` dan `domain` selalu diambil dari data akun saat ini,
+bukan dari klaim token.
+
+Bila token tidak sah karena sebab apa pun — rusak, kedaluwarsa, tanda tangan
+salah, bukan token user, atau akun nonaktif/terhapus — jawabannya selalu:
+
+```json
+{"active": false}
+```
+
+Tidak ada keterangan sebab yang disertakan. `token` kosong atau bukan string
+dijawab `422`. Respons selalu membawa header `Cache-Control: no-store`.
+
+Arti `active: false`: token tidak dapat dipakai untuk mengenali user yang
+sedang aktif. Perlakukan sama seperti user yang tidak terautentikasi.
+
+### Periksa ulang secara berkala
+
+`POST /api/token/verify` membaca status, peran, dan domain user dari data
+akun saat itu juga. Peran atau domain seorang user dapat berubah kapan saja,
+jadi **jangan menyimpan hasil verifikasi untuk waktu lama**. Periksa ulang
+secara berkala atau pada setiap permintaan yang bergantung pada peran, dan
+jangan menganggap hasil lama tetap berlaku.
+
+### Peran final dan usulan pemetaan HoneyGrade
+
+BeeScout memiliki empat peran user:
+
+| Peran BeeScout | Keterangan | Usulan pemetaan HoneyGrade |
+|---|---|---|
+| `root` | Pengelola penuh termasuk manajemen akun | Admin |
+| `admin` | Pengelola kontrak; juga bertindak sebagai steward | Admin |
+| `developer` | Anggota tim teknis | Engineer |
+| `business_user` | Anggota tim bisnis | Viewer |
+
+BeeScout tidak memiliki peran steward yang terpisah: fungsi steward melekat
+pada `admin` (dan `root`). Pemetaan HoneyGrade di atas adalah usulan, belum
+bagian dari kontrak API.
+
+### Yang belum disediakan
+
+BeeScout belum menyediakan OIDC maupun SSO. Cookie sesi bersifat `HttpOnly`
+sehingga tidak dapat dibaca oleh JavaScript halaman lain. Karena itu, cara
+aplikasi luar memperoleh token user yang akan diverifikasi perlu disepakati
+bersama oleh kedua pihak.
+
+## 6. Pola sinkron dengan `updatedSince`
 
 `GET /api/contracts` cocok untuk sinkron bertahap. Simpan satu nilai keadaan
 di aplikasi Anda, sebut saja `TERAKHIR` — nilai `MULAI` dari sinkron yang
@@ -260,7 +363,7 @@ Yang perlu diketahui:
   lagi dan aman ditulis ulang.
 - `429` berarti terlalu banyak permintaan; tunggu lalu coba lagi.
 
-## 6. Contoh alur lengkap (curl)
+## 7. Contoh alur lengkap (curl)
 
 ```bash
 BASE="https://admin.example.com/api"

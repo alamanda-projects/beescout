@@ -56,6 +56,12 @@ Identitas mesin untuk integrasi, dibuat oleh `developer`, `admin`, atau `root`.
 | Scope | Endpoint yang diizinkan |
 |---|---|
 | `contracts:read` | `GET /contracts`, `GET /contracts/{contract_id:path}`, `GET /datacontract/lists`, `GET /datacontract/{contract_number}/export` |
+| `users:verify` | `POST /token/verify` |
+
+Scope `users:verify` wajib disebut eksplisit pada key; key tanpa scope
+(akses penuh) tidak otomatis mendapatkannya. Bila key perlu keduanya,
+cantumkan kedua scope saat membuat key, mis.
+`POST /sakey/create?scope=contracts:read&scope=users:verify`.
 
 `/sakey/verify` dan `/sakey/me` selalu boleh.
 
