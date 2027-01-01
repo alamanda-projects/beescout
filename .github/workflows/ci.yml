@@ -19,7 +19,7 @@ jobs:
       run:
         working-directory: frontend-admin
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: 20
@@ -36,7 +36,7 @@ jobs:
       run:
         working-directory: frontend-user
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: 20
@@ -112,7 +112,7 @@ jobs:
       PWD_422_NUM: "Need number"
       PWD_422_SPC: "Need special char"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
@@ -132,7 +132,7 @@ jobs:
     name: QA — form button safety
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Run form button safety check
         run: bash scripts/qa-form-buttons.sh
 
@@ -143,7 +143,7 @@ jobs:
     name: QA — production readiness
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Run production readiness check
         run: bash scripts/qa-prod-readiness.sh
 
@@ -167,7 +167,7 @@ jobs:
             dockerfile: nginx/Dockerfile
             context: nginx
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: docker/setup-buildx-action@v3
       - name: Build ${{ matrix.service }}
         uses: docker/build-push-action@v5
@@ -186,7 +186,7 @@ jobs:
       matrix:
         frontend: [frontend-admin, frontend-user]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: 20
@@ -199,7 +199,7 @@ jobs:
     name: Audit pip
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
