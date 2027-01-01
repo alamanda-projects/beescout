@@ -15,6 +15,7 @@ Kami mengikuti standar [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- **Waktu ubah kontrak (`updated_at`)**: setiap kontrak kini menyimpan kapan terakhir diubah dalam format UTC `YYYY-MM-DDTHH:MM:SS.mmmZ`, diperbarui saat dibuat, diimpor, diubah admin, atau saat pengajuan perubahan disetujui. Kontrak lama dapat dilengkapi dengan `make migrate-contract-updated-at` (dry-run bawaan, tambahkan `APPLY=1` untuk menjalankan).
 - **Web Setup Page**: Halaman `/setup` di admin panel menggantikan `curl POST /setup` manual. Form memvalidasi password policy + memberi opsi import add-on katalog aturan & contoh kontrak.
 - **Add-on Sample Contracts**: Contoh kontrak instalasi awal dipindah ke `repository/app/addons/sample_contracts/default.json`. Organisasi dapat mengganti file ini sebelum fresh install untuk membawa contoh kontrak versi internal.
 - **Edit page di user panel** (#25): Halaman edit data contract kini tersedia di user panel (`/contracts/{cn}/edit`). Perubahan yang diajukan oleh `developer` / `user` otomatis masuk approval workflow — tidak langsung tersimpan.
