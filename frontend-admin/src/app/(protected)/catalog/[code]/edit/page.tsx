@@ -222,7 +222,7 @@ export default function EditCatalogPage() {
                 <Label className="text-xs">Berlaku di Layer *</Label>
                 <Select
                   value={form.watch('layer')}
-                  onValueChange={v => form.setValue('layer', v as FormValues['layer'])}
+                  onValueChange={v => { if (v) form.setValue('layer', v as FormValues['layer']) }}
                 >
                   <SelectTrigger className="h-9 text-sm">
                     <SelectValue />
@@ -238,7 +238,7 @@ export default function EditCatalogPage() {
                 <Label className="text-xs">Dimensi Kualitas *</Label>
                 <Select
                   value={form.watch('dimension')}
-                  onValueChange={v => form.setValue('dimension', v as FormValues['dimension'])}
+                  onValueChange={v => { if (v) form.setValue('dimension', v as FormValues['dimension']) }}
                 >
                   <SelectTrigger className="h-9 text-sm">
                     <SelectValue />
@@ -349,7 +349,7 @@ export default function EditCatalogPage() {
                         <Label className="text-xs">Tipe Input</Label>
                         <Select
                           value={form.watch(`params.${i}.type`)}
-                          onValueChange={v => form.setValue(`params.${i}.type`, v as FormValues['params'][0]['type'])}
+                          onValueChange={v => { if (v) form.setValue(`params.${i}.type`, v as FormValues['params'][0]['type']) }}
                         >
                           <SelectTrigger className="h-8 text-xs">
                             <SelectValue />
