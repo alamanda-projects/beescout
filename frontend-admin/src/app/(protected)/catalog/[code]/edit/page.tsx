@@ -368,14 +368,14 @@ export default function EditCatalogPage() {
                         <>
                           <div className="space-y-1.5">
                             <Label className="text-xs">Nilai minimum</Label>
-                            <Input type="number" {...form.register(`params.${i}.min_value`)} className="h-8 text-xs" placeholder="1" />
+                            <Input type="number" step="any" {...form.register(`params.${i}.min_value`)} className="h-8 text-xs" placeholder="1" />
                             {paramErrors?.min_value && (
                               <p className="text-xs text-red-500">{paramErrors.min_value.message}</p>
                             )}
                           </div>
                           <div className="space-y-1.5">
                             <Label className="text-xs">Nilai maksimum</Label>
-                            <Input type="number" {...form.register(`params.${i}.max_value`)} className="h-8 text-xs" placeholder="255" />
+                            <Input type="number" step="any" {...form.register(`params.${i}.max_value`)} className="h-8 text-xs" placeholder="255" />
                             {paramErrors?.max_value && (
                               <p className="text-xs text-red-500">{paramErrors.max_value.message}</p>
                             )}
