@@ -14,6 +14,7 @@ export interface SAKey {
   generated_at: string
   is_active: boolean
   expire_at: string
+  scopes?: string[] | null
 }
 
 export const ROLE_LABELS: Record<string, string> = {

@@ -1,17 +1,14 @@
 'use client'
 
 import { useQuery } from '@tanstack/react-query'
-import { getMe, getSAKeys } from '@/lib/api/auth'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { getMe } from '@/lib/api/auth'
+import { SAKeyCard } from '@/components/sakey/SAKeyCard'
+import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Separator } from '@/components/ui/separator'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { Key } from 'lucide-react'
 import { ROLE_LABELS } from '@/types/user'
-import { formatDate, getSAKeyStatus } from '@/lib/utils'
-import type { SAKey } from '@/types/user'
 
 function InfoRow({ label, value }: { label: string; value?: string | null }) {
   return (
@@ -24,10 +21,9 @@ function InfoRow({ label, value }: { label: string; value?: string | null }) {
 
 export default function AdminProfilePage() {
   const { data: user, isLoading } = useQuery({ queryKey: ['me'], queryFn: getMe })
-  const { data: saData } = useQuery({ queryKey: ['sakeys'], queryFn: getSAKeys })
 
   return (
-    <div className="space-y-5 max-w-2xl">
+    <div className="space-y-5 max-w-4xl">
       <div>
         <h2 className="text-xl font-semibold text-slate-900">Profil Saya</h2>
         <p className="text-sm text-muted-foreground mt-1">Informasi akun administrator</p>
@@ -65,38 +61,7 @@ export default function AdminProfilePage() {
         </CardContent>
       </Card>
 
-      {saData?.sakeys && saData.sakeys.length > 0 && (
-        <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base flex items-center gap-2"><Key size={16} />Service Account Keys</CardTitle>
-          </CardHeader>
-          <CardContent className="pt-0">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Client ID</TableHead>
-                  <TableHead>Dibuat</TableHead>
-                  <TableHead>Kedaluwarsa</TableHead>
-                  <TableHead>Status</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {saData.sakeys.map((key: SAKey) => {
-                  const status = getSAKeyStatus(key)
-                  return (
-                    <TableRow key={key.client_id}>
-                      <TableCell><code className="text-xs bg-slate-100 px-1.5 py-0.5 rounded">{key.client_id}</code></TableCell>
-                      <TableCell className="text-sm text-muted-foreground">{formatDate(key.generated_at)}</TableCell>
-                      <TableCell className="text-sm text-muted-foreground">{formatDate(key.expire_at)}</TableCell>
-                      <TableCell><Badge variant={status.variant}>{status.label}</Badge></TableCell>
-                    </TableRow>
-                  )
-                })}
-              </TableBody>
-            </Table>
-          </CardContent>
-        </Card>
-      )}
+      <SAKeyCard role={user?.group_access} />
     </div>
   )
 }
