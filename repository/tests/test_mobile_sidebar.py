@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-APPS = ("frontend-admin",)
+APPS = ("frontend-admin", "frontend-user")
 
 
 def _read(app: str, *parts: str) -> str:
@@ -127,11 +127,13 @@ def test_m1_status_di_layout_dan_satu_sidebar(app):
     assert "onOpenMenu={openMenu}" in header_tag
     assert "menuButtonRef={menuButtonRef}" in header_tag
     # Satu Sidebar = satu permintaan data persetujuan di admin.
-    assert _sidebar(app).count("useQuery(") == 1
+    if app == "frontend-admin":
+        assert _sidebar(app).count("useQuery(") == 1
 
 
-def test_m1_fokus_masuk_dan_terkurung_di_panel():
-    sidebar = _sidebar("frontend-admin")
+@pytest.mark.parametrize("app", APPS)
+def test_m1_fokus_masuk_dan_terkurung_di_panel(app):
+    sidebar = _sidebar(app)
     assert "document.activeElement" in sidebar
     assert "event.key !== 'Tab'" in sidebar
     assert "closeButtonRef.current?.focus()" in sidebar
