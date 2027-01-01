@@ -8,6 +8,8 @@
 from fastapi import FastAPI, HTTPException, Depends, Request, Body, UploadFile, File, Query
 from fastapi.exceptions import RequestValidationError
 from pymongo.errors import DuplicateKeyError
+from pydantic import ValidationError
+from starlette.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, RedirectResponse, HTMLResponse, Response
 from fastapi.middleware.cors import CORSMiddleware
 from slowapi import Limiter, _rate_limit_exceeded_handler
@@ -29,6 +31,10 @@ from app.core.display import *
 # #154: converter multi-format hidup sebagai add-on — lihat docs/converters.md.
 from app.addons.converters import registry as converter_registry
 from app.core.hasher import Hasher
+from app.core.contract_rules import (
+    contract_value_errors,
+    LEGACY_STAKEHOLDER_ROLES,
+)
 from app.core.addon_loader import (
     load_catalog_rules_addon,
     load_sample_contracts_addon,
@@ -43,7 +49,7 @@ from app.core.generator import (
     sa_exp,
     sa_secret,
 )
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, date, timezone
 from app.core.verificator import (
     user_verification,
     access_verification,
@@ -66,6 +72,11 @@ import jwt
 import logging
 import random
 import yaml
+
+try:
+    from yaml import CSafeLoader as _YamlSafeLoader
+except ImportError:  # pragma: no cover - fallback bila LibYAML tidak tersedia
+    from yaml import SafeLoader as _YamlSafeLoader
 
 logger = logging.getLogger("beescout")
 
@@ -131,6 +142,41 @@ def _validate_model_semantic(data) -> None:
 # hanya bermakna di rule kolom — rule dataset tidak punya record untuk di-skip.
 ON_FAILURE_DATASET = ("abort", "warn", "quiet")
 ON_FAILURE_COLUMN = ("abort", "warn", "skip", "quiet")
+
+
+def _contract_errors_detail(errors: list[dict]) -> str:
+    parts = [f"{e['field']}: {e['message']}" for e in errors[:20]]
+    remaining = len(errors) - 20
+    if remaining > 0:
+        parts.append(f"dan {remaining} kesalahan lain")
+    return "; ".join(parts)
+
+
+def _existing_legacy_stakeholder_roles(existing) -> set:
+    """Role lama yang sudah tersimpan di kontrak (toleransi update, #114)."""
+    if not isinstance(existing, dict):
+        return set()
+    metadata = existing.get("metadata")
+    if not isinstance(metadata, dict):
+        return set()
+    stakeholders = metadata.get("stakeholders")
+    if not isinstance(stakeholders, list):
+        return set()
+    roles = set()
+    for stakeholder in stakeholders:
+        if not isinstance(stakeholder, dict):
+            continue
+        role = stakeholder.get("role")
+        if isinstance(role, str) and role in LEGACY_STAKEHOLDER_ROLES:
+            roles.add(role)
+    return roles
+
+
+def _raise_contract_value_errors(data, tolerated_roles=()) -> None:
+    """Write-path enforcement nilai kontrak (#184 / ADR-0008). Raise 422."""
+    errors = contract_value_errors(data, tolerated_roles=tolerated_roles)
+    if errors:
+        raise HTTPException(status_code=422, detail=_contract_errors_detail(errors))
 
 
 def _validate_quality_on_failure(data) -> None:
@@ -272,6 +318,25 @@ async def require_any(current_user: dict = Depends(token_verification)):
 # ── SA Key helpers ────────────────────────────────────────────────────────────
 
 
+def _iso_utc(value):
+    """Serialisasi timestamp ke ISO-8601 UTC berakhiran `Z`.
+
+    `expire_at` dan `revoked_at` disimpan sebagai UTC naif. `generated_at`
+    lama tersimpan dengan waktu lokal server (`datetime.now()`), sehingga
+    nilainya bisa bergeser sebesar zona waktu server saat dibaca sebagai UTC.
+    """
+    if value is None:
+        return None
+    if isinstance(value, str):
+        try:
+            value = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError:
+            return value
+    if value.tzinfo is not None:
+        value = value.astimezone(timezone.utc).replace(tzinfo=None)
+    return value.isoformat() + "Z"
+
+
 def _sakey_digest(private_key: str) -> str:
     return hashlib.sha256(private_key.encode()).hexdigest()
 
@@ -404,7 +469,7 @@ async def derive_catalog_approvers() -> tuple[Dict[str, list], list]:
     "Opsi C khusus steward-only" yang dicatat saat diskusi #27.
     """
     docs = await usrcollection.find(
-        {"group_access": {"$in": grplvladmin}, "is_active": True},
+        {"type": "user", "group_access": {"$in": grplvladmin}, "is_active": True},
         {"username": 1, "_id": 0},
     ).to_list(None)
     stewards = sorted({u["username"] for u in docs})
@@ -823,8 +888,9 @@ async def create_user(
     return {"message": "User created successfully"}
 
 
-@app.get("/sakey/create", tags=["user"])
+@app.post("/sakey/create", tags=["user"])
 async def create_sakey(
+    response: Response,
     scope: Optional[List[str]] = Query(None),
     current_user: dict = Depends(token_verification),
 ):
@@ -868,7 +934,7 @@ async def create_sakey(
 
     privatekey = create_private_key(user_data, sa_exp)
     expire_at = datetime.utcnow() + timedelta(days=sa_exp)
-    now = datetime.now()
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
 
     sa_data = {
         "client_id": clientid,
@@ -889,13 +955,14 @@ async def create_sakey(
 
     # insert user
     await usrcollection.insert_one(sa_data)
+    response.headers["Cache-Control"] = "no-store"
 
     return {
         "client_id": clientid,
         "scopes": sa_data.get("scopes"),
         "private_key": privatekey,
         "generated_by": user_uname,
-        "generated_at": now,
+        "generated_at": _iso_utc(now),
     }
 
 
@@ -922,10 +989,10 @@ async def list_sakeys(current_user: dict = Depends(token_verification)):
         sakey_list.append(
             {
                 "client_id": sakey.get("client_id"),
-                "generated_at": sakey.get("generated_at"),
+                "generated_at": _iso_utc(sakey.get("generated_at")),
                 "is_active": sakey.get("is_active"),
                 "scopes": sakey.get("scopes"),
-                "expire_at": sakey.get("expire_at"),
+                "expire_at": _iso_utc(sakey.get("expire_at")),
             }
         )
 
@@ -947,7 +1014,7 @@ async def verify_sakey(current_user: dict = Depends(token_verification)):
         "data_domain": doc.get("data_domain"),
         "scopes": doc.get("scopes"),
         "is_active": doc.get("is_active"),
-        "expire_at": doc.get("expire_at"),
+        "expire_at": _iso_utc(doc.get("expire_at")),
     }
 
 
@@ -977,7 +1044,7 @@ async def revoke_sakey(
         {"client_id": client_id, "type": "sa"},
         {"$set": {
             "is_active": False,
-            "revoked_at": datetime.now().isoformat(),
+            "revoked_at": _iso_utc(datetime.now(timezone.utc)),
             "revoked_by": current_user.get("usr"),
         }},
     )
@@ -987,7 +1054,8 @@ async def revoke_sakey(
 @app.get("/user/lists", tags=["user"])
 async def list_users(current_user: dict = Depends(require_admin)):
     """List semua user. Hanya dapat diakses oleh root dan admin."""
-    cursor = usrcollection.find({}, {"_id": 0, "password": 0, "private_key": 0, "private_key_sha256": 0})
+    # Hanya dokumen type user — SA key berbagi koleksi tapi bukan akun user.
+    cursor = usrcollection.find({"type": "user"}, {"_id": 0, "password": 0, "private_key": 0, "private_key_sha256": 0})
     users = await cursor.to_list(length=500)
     return users
 
@@ -1323,6 +1391,8 @@ async def insert_datacontract(
             detail=f"Field SLA wajib diisi: {', '.join(_sla_missing)} (#102).",
         )
 
+    _raise_contract_value_errors(data)  # #184
+
     payload = data.dict()
     payload["created_by"] = current_user["usr"]
     payload["managers"] = []
@@ -1443,68 +1513,71 @@ async def update_datacontract(
             detail=f"Field SLA wajib diisi: {', '.join(_sla_u_missing)} (#102).",
         )
 
-    try:
-        payload = data.dict()
-        payload.pop("contract_number", None)
-        # #170: field milik server — body update tidak boleh menimpanya (klien
-        # tidak mengirimnya, jadi tanpa ini semua ter-set null).
-        for key in ("created_by", "approval_status", "pending_changes", "pending_by"):
-            payload.pop(key, None)
-        if "managers" not in data.model_fields_set:
-            payload.pop("managers", None)
+    # Toleransi #114: peran lama hanya diterima bila sudah tersimpan.
+    _raise_contract_value_errors(
+        data,
+        tolerated_roles=_existing_legacy_stakeholder_roles(existing),
+    )  # #184
 
-        if user_level in grplvladmin:
-            # admin/root: langsung terapkan perubahan
-            await dccollection.update_one(
-                {"contract_number": contract_number},
-                {"$set": payload}
-            )
-            return {"message": "Update Success"}
-        else:
-            # developer/user: simpan sebagai pending + buat approval record
-            # ADR-0004: approver diturunkan per peran (steward + producer + consumer)
-            # Sumber payload dipakai supaya stakeholder yang baru ditambahkan langsung
-            # ikut menjadi approver — bukan dari `existing` yang masih state lama.
-            contract_for_derivation = {"metadata": payload.get("metadata") or {}}
-            approvers_by_role, fallback_roles = await derive_approvers_by_role(
-                contract_for_derivation
-            )
-            approvers = sorted({u for users in approvers_by_role.values() for u in users})
+    payload = data.dict()
+    payload.pop("contract_number", None)
+    # #170: field milik server — body update tidak boleh menimpanya (klien
+    # tidak mengirimnya, jadi tanpa ini semua ter-set null).
+    for key in ("created_by", "approval_status", "pending_changes", "pending_by"):
+        payload.pop(key, None)
+    if "managers" not in data.model_fields_set:
+        payload.pop("managers", None)
 
-            from nanoid import generate
-            approval_id = generate(size=16)
+    if user_level in grplvladmin:
+        # admin/root: langsung terapkan perubahan
+        await dccollection.update_one(
+            {"contract_number": contract_number},
+            {"$set": payload}
+        )
+        return {"message": "Update Success"}
+    else:
+        # developer/user: simpan sebagai pending + buat approval record
+        # ADR-0004: approver diturunkan per peran (steward + producer + consumer)
+        # Sumber payload dipakai supaya stakeholder yang baru ditambahkan langsung
+        # ikut menjadi approver — bukan dari `existing` yang masih state lama.
+        contract_for_derivation = {"metadata": payload.get("metadata") or {}}
+        approvers_by_role, fallback_roles = await derive_approvers_by_role(
+            contract_for_derivation
+        )
+        approvers = sorted({u for users in approvers_by_role.values() for u in users})
 
-            approval_doc = {
+        from nanoid import generate
+        approval_id = generate(size=16)
+
+        approval_doc = {
+            "approval_id": approval_id,
+            "contract_number": contract_number,
+            "requested_by": username,
+            "proposed_changes": payload,
+            "approvers": approvers,
+            "approvers_by_role": approvers_by_role,
+            "fallback_roles": fallback_roles,
+            "votes": [],
+            "status": "pending",
+            "created_at": datetime.now().isoformat(),
+            "resolved_at": None,
+        }
+        await aprcollection.insert_one(approval_doc)
+
+        await dccollection.update_one(
+            {"contract_number": contract_number},
+            {"$set": {
+                "approval_status": "pending",
+                "pending_changes": payload,
+                "pending_by": username,
                 "approval_id": approval_id,
-                "contract_number": contract_number,
-                "requested_by": username,
-                "proposed_changes": payload,
-                "approvers": approvers,
-                "approvers_by_role": approvers_by_role,
-                "fallback_roles": fallback_roles,
-                "votes": [],
-                "status": "pending",
-                "created_at": datetime.now().isoformat(),
-                "resolved_at": None,
-            }
-            await aprcollection.insert_one(approval_doc)
-
-            await dccollection.update_one(
-                {"contract_number": contract_number},
-                {"$set": {
-                    "approval_status": "pending",
-                    "pending_changes": payload,
-                    "pending_by": username,
-                    "approval_id": approval_id,
-                }}
-            )
-            return {
-                "message": "Perubahan diajukan dan menunggu persetujuan pengelola kontrak.",
-                "approval_id": approval_id,
-                "approvers": approvers,
-            }
-    except Exception as e:
-        return {"error": str(e)}
+            }}
+        )
+        return {
+            "message": "Perubahan diajukan dan menunggu persetujuan pengelola kontrak.",
+            "approval_id": approval_id,
+            "approvers": approvers,
+        }
 
 
 @app.get("/datacontract/lists", tags=["datacontract"])
@@ -1980,6 +2053,277 @@ async def delete_rule(code: str, user=Depends(require_admin)):
 # # # ======================= YAML Import & Validation
 # # # ======================= Bagian ini untuk validasi dan import file YAML
 
+YAML_MAX_BYTES = 512 * 1024
+YAML_MAX_NODES = 50_000
+YAML_MAX_TEXT_CHARS = 2_000_000
+YAML_MAX_DEPTH = 50
+YAML_INT_MIN = -(2 ** 63)
+YAML_INT_MAX = 2 ** 63 - 1
+
+
+class _YamlFileInvalid(Exception):
+    """YAML tidak dapat dibaca/diproses — bukan error server."""
+
+    def __init__(self, message: str, line: int | None = None):
+        super().__init__(message)
+        self.message = message
+        self.line = line
+
+
+class _YamlStructureInvalid(Exception):
+    """Struktur dokumen (setelah konversi) tidak sesuai bentuk kontrak."""
+
+    def __init__(self, errors: list[dict]):
+        super().__init__("struktur tidak valid")
+        self.errors = errors
+
+
+def _yaml_text_ok(value) -> bool:
+    """True hanya bila nilai berupa string tidak kosong."""
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _normalize_yaml_dates(value):
+    """Ubah tanggal YAML (date/datetime) menjadi string ISO secara rekursif.
+
+    Siklus sudah ditolak oleh `_validate_yaml_tree`, jadi semua kemunculan
+    alias ikut dinormalisasi (tanpa `seen`).
+    """
+    if isinstance(value, (datetime, date)):
+        return value.isoformat()
+    if isinstance(value, dict):
+        return {k: _normalize_yaml_dates(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_normalize_yaml_dates(v) for v in value]
+    return value
+
+
+def _validate_yaml_tree(data) -> None:
+    """Periksa batas & nilai hasil parsing YAML secara iteratif.
+
+    Termasuk pengulangan alias: jumlah simpul, total karakter teks, kedalaman
+    bersarang, jenis kunci, rentang bilangan bulat 64-bit, dan tipe nilai.
+    Melempar `_YamlFileInvalid` bila ada yang tidak dapat disimpan/diproses.
+    """
+    stack = [(data, 1)]
+    nodes = 0
+    chars = 0
+    while stack:
+        node, depth = stack.pop()
+        nodes += 1
+        if nodes > YAML_MAX_NODES:
+            raise _YamlFileInvalid(
+                "Dokumen YAML memakai alias berlebihan sehingga terlalu besar untuk diproses."
+            )
+        if isinstance(node, str):
+            chars += len(node)
+            if chars > YAML_MAX_TEXT_CHARS:
+                raise _YamlFileInvalid(
+                    "Total teks dalam dokumen YAML terlalu besar untuk diproses "
+                    f"(maksimal {YAML_MAX_TEXT_CHARS:,} karakter).".replace(",", ".")
+                )
+            continue
+        if node is None or isinstance(node, (bool, float)):
+            continue
+        if isinstance(node, int):
+            if node < YAML_INT_MIN or node > YAML_INT_MAX:
+                raise _YamlFileInvalid(
+                    "Dokumen YAML berisi bilangan bulat di luar rentang 64-bit bertanda."
+                )
+            continue
+        if isinstance(node, (datetime, date)):
+            continue
+        if isinstance(node, dict):
+            if depth > YAML_MAX_DEPTH:
+                raise _YamlFileInvalid(
+                    f"Struktur YAML terlalu dalam (maksimal {YAML_MAX_DEPTH} tingkat)."
+                )
+            for key, val in node.items():
+                if not isinstance(key, str):
+                    raise _YamlFileInvalid("Kunci mapping YAML harus berupa teks/string.")
+                if "\x00" in key:
+                    raise _YamlFileInvalid(
+                        "Kunci mapping YAML tidak boleh mengandung karakter NUL."
+                    )
+                stack.append((key, depth + 1))
+                stack.append((val, depth + 1))
+            continue
+        if isinstance(node, list):
+            if depth > YAML_MAX_DEPTH:
+                raise _YamlFileInvalid(
+                    f"Struktur YAML terlalu dalam (maksimal {YAML_MAX_DEPTH} tingkat)."
+                )
+            for item in node:
+                stack.append((item, depth + 1))
+            continue
+        raise _YamlFileInvalid(
+            "Dokumen YAML memuat tipe nilai yang tidak didukung."
+        )
+
+
+def _parse_yaml_content(content: bytes):
+    """Parse YAML di threadpool: loader aman, batas nilai, normalisasi tanggal."""
+    data = yaml.load(content, Loader=_YamlSafeLoader)
+    _validate_yaml_tree(data)
+    return _normalize_yaml_dates(data)
+
+
+async def _read_yaml_upload(file: UploadFile):
+    """Satu jalur baca file YAML untuk validate-yaml & import-yaml."""
+    content = await file.read(YAML_MAX_BYTES + 1)
+    if len(content) > YAML_MAX_BYTES:
+        raise HTTPException(
+            status_code=413,
+            detail="File YAML terlalu besar. Ukuran maksimal 512 KB.",
+        )
+    try:
+        return await run_in_threadpool(_parse_yaml_content, content)
+    except _YamlFileInvalid:
+        raise
+    except yaml.YAMLError as e:
+        mark = getattr(e, "problem_mark", None)
+        raise _YamlFileInvalid(str(e), line=mark.line + 1 if mark else None)
+    except (RecursionError, ValueError, UnicodeError) as e:
+        raise _YamlFileInvalid(str(e) or "Struktur YAML terlalu dalam atau tidak valid.")
+
+
+def _yaml_structure_errors(data) -> list[dict]:
+    """Periksa bentuk struktur sebelum validasi isi. Kembalikan daftar error."""
+    errors = []
+    if not isinstance(data, dict):
+        return [{"field": "root", "message": "File YAML harus berupa objek/mapping di level teratas."}]
+
+    if "metadata" in data:
+        meta = data["metadata"]
+        if not isinstance(meta, dict):
+            errors.append({"field": "metadata", "message": "Field 'metadata' harus berupa objek/mapping."})
+        else:
+            # null pada field opsional diperlakukan sama dengan tidak ada.
+            for field in ("description", "sla"):
+                if field in meta and meta[field] is not None and not isinstance(meta[field], dict):
+                    errors.append({
+                        "field": f"metadata.{field}",
+                        "message": f"Field 'metadata.{field}' harus berupa objek/mapping.",
+                    })
+            for field in ("stakeholders", "quality", "consumer"):
+                if field in meta and meta[field] is not None:
+                    val = meta[field]
+                    if not isinstance(val, list):
+                        errors.append({
+                            "field": f"metadata.{field}",
+                            "message": f"Field 'metadata.{field}' harus berupa daftar/list.",
+                        })
+                    else:
+                        for i, item in enumerate(val):
+                            if not isinstance(item, dict):
+                                errors.append({
+                                    "field": f"metadata.{field}[{i}]",
+                                    "message": f"Item metadata.{field}[{i}] harus berupa objek/mapping.",
+                                })
+
+    if "model" in data:
+        model = data["model"]
+        if not isinstance(model, list):
+            errors.append({"field": "model", "message": "Field 'model' harus berupa daftar/list."})
+        else:
+            for i, col in enumerate(model):
+                if not isinstance(col, dict):
+                    errors.append({
+                        "field": f"model[{i}]",
+                        "message": f"Item model[{i}] harus berupa objek/mapping.",
+                    })
+                    continue
+                if "quality" in col and col["quality"] is not None:
+                    quality = col["quality"]
+                    if not isinstance(quality, list):
+                        errors.append({
+                            "field": f"model[{i}].quality",
+                            "message": f"Field 'model[{i}].quality' harus berupa daftar/list.",
+                        })
+                    else:
+                        for j, item in enumerate(quality):
+                            if not isinstance(item, dict):
+                                errors.append({
+                                    "field": f"model[{i}].quality[{j}]",
+                                    "message": f"Item model[{i}].quality[{j}] harus berupa objek/mapping.",
+                                })
+                if "semantic" in col and col["semantic"] is not None and not isinstance(col["semantic"], dict):
+                    errors.append({
+                        "field": f"model[{i}].semantic",
+                        "message": f"Field 'model[{i}].semantic' harus berupa objek/mapping.",
+                    })
+
+    if "ports" in data and data["ports"] is not None:
+        ports = data["ports"]
+        if not isinstance(ports, list):
+            errors.append({"field": "ports", "message": "Field 'ports' harus berupa daftar/list."})
+        else:
+            for i, item in enumerate(ports):
+                if not isinstance(item, dict):
+                    errors.append({
+                        "field": f"ports[{i}]",
+                        "message": f"Item ports[{i}] harus berupa objek/mapping.",
+                    })
+
+    return errors
+
+
+def _yaml_convert(data: dict, format: str):
+    """Konversi format sumber ke BeeScout; kegagalan input rusak → error struktur."""
+    if format == "beescout":
+        return data, []
+    conv = converter_registry.get_converter(format)
+    if conv is None or not conv.can_import:
+        raise HTTPException(
+            status_code=400,
+            detail="Format tidak didukung. Format import tersedia: beescout, "
+                   + ", ".join(f for f in converter_registry.available_formats()
+                               if converter_registry.get_converter(f).can_import),
+        )
+    try:
+        data, warnings = conv.import_fn(data)
+    except HTTPException:
+        raise
+    except Exception:
+        raise _YamlStructureInvalid([{
+            "field": "format",
+            "message": f"File tidak valid untuk format '{format}': input tidak dapat dikonversi.",
+        }])
+    if not isinstance(data, dict):
+        raise _YamlStructureInvalid([{
+            "field": "root",
+            "message": "Hasil konversi format harus berupa objek/mapping.",
+        }])
+    return data, warnings
+
+
+def _pydantic_errors(exc: ValidationError) -> list[dict]:
+    """Format ValidationError Pydantic menjadi daftar {field, message} rapi."""
+    errors = []
+    for item in exc.errors():
+        parts = []
+        for loc in item.get("loc", ()):
+            if isinstance(loc, int):
+                parts.append(f"[{loc}]")
+            else:
+                parts.append(f".{loc}" if parts else str(loc))
+        errors.append({
+            "field": "".join(parts) or "root",
+            "message": item.get("msg", "Nilai tidak valid."),
+        })
+    return errors
+
+
+def _yaml_structure_response(errors: list[dict], warnings: list[dict]):
+    return {
+        "valid": False,
+        "layer": "yaml_structure",
+        "errors": errors,
+        "warnings": warnings,
+        "suggestions": [e["suggestion"] for e in errors if e.get("suggestion")],
+    }
+
+
 @app.get("/converters", tags=["contracts"])
 async def list_converters(user=Depends(require_any)):
     """Daftar converter format eksternal yang tersedia (#154).
@@ -2007,17 +2351,17 @@ async def validate_yaml_import(
     Warning konversi (field di-drop / default) digabung ke `warnings` response.
     `format=beescout` (default) = tanpa konversi.
     """
-    content = await file.read()
-
     # ── Layer 1: YAML syntax
     try:
-        data = yaml.safe_load(content)
-    except yaml.YAMLError as e:
+        data = await _read_yaml_upload(file)
+    except _YamlFileInvalid as e:
+        err = {"message": e.message}
+        if e.line is not None:
+            err["line"] = e.line
         return {
             "valid": False,
             "layer": "yaml_syntax",
-            "errors": [{"line": getattr(e, "problem_mark", None) and e.problem_mark.line + 1,
-                        "message": str(e)}],
+            "errors": [err],
             "suggestions": ["Periksa indentasi YAML — gunakan spasi, bukan tab.",
                             "Pastikan setiap key diikuti tanda titik dua dan spasi: 'key: value'"],
         }
@@ -2028,22 +2372,19 @@ async def validate_yaml_import(
                 "suggestions": []}
 
     # #100/#154: konversi <format> → BeeScout sebelum validasi. Sisanya jalur sama.
-    convert_warnings = []
-    if format != "beescout":
-        conv = converter_registry.get_converter(format)
-        if conv is None or not conv.can_import:
-            raise HTTPException(
-                status_code=400,
-                detail="Format tidak didukung. Format import tersedia: beescout, "
-                       + ", ".join(f for f in converter_registry.available_formats()
-                                   if converter_registry.get_converter(f).can_import),
-            )
-        data, convert_warnings = conv.import_fn(data)
+    try:
+        data, convert_warnings = _yaml_convert(data, format)
+    except _YamlStructureInvalid as e:
+        return _yaml_structure_response(e.errors, [])
+
+    warnings = [{"field": "format", "message": w} for w in convert_warnings]
+    structure_errors = _yaml_structure_errors(data)
+    if structure_errors:
+        return _yaml_structure_response(structure_errors, warnings)
 
     # ── Layer 2: BeeScout schema (lihat data-contract/docs/README.md;
     #           komparasi vs ODCS di data-contract/docs/comparison-odcs.md).
     errors = []
-    warnings = [{"field": "format", "message": w} for w in convert_warnings]
 
     for field in ["standard_version", "metadata"]:
         if field not in data:
@@ -2079,13 +2420,13 @@ async def validate_yaml_import(
 
         # #102 Phase 3: description.purpose + usage wajib (mirrors write-path #102 PR-B slice 1).
         _desc = metadata.get("description") or {}
-        if not (_desc.get("purpose") or "").strip():
+        if not _yaml_text_ok(_desc.get("purpose")):
             errors.append({
                 "field": "metadata.description.purpose",
                 "message": "Field wajib 'metadata.description.purpose' tidak ditemukan atau kosong.",
                 "suggestion": "Isi tujuan/konteks kontrak (mis. 'Untuk analisis penjualan bulanan tim sales').",
             })
-        if not (_desc.get("usage") or "").strip():
+        if not _yaml_text_ok(_desc.get("usage")):
             errors.append({
                 "field": "metadata.description.usage",
                 "message": "Field wajib 'metadata.description.usage' tidak ditemukan atau kosong.",
@@ -2113,7 +2454,7 @@ async def validate_yaml_import(
                     "suggestion": "Isi tanggal mulai bergabungnya stakeholder (ISO-8601, contoh: 2024-01-01).",
                 })
             # #102 Phase 3: email wajib per stakeholder ber-name (mirrors write-path #102 PR-B slice 2).
-            if s.get("name") and not (s.get("email") or "").strip():
+            if s.get("name") and not _yaml_text_ok(s.get("email")):
                 errors.append({
                     "field": f"metadata.stakeholders[{i}].email",
                     "message": "Field wajib 'email' tidak ditemukan atau kosong.",
@@ -2149,7 +2490,7 @@ async def validate_yaml_import(
                     "suggestion": f"Isi field {_sla_field} dengan nilai integer.",
                 })
         for _sla_unit in ("availability_unit", "frequency_unit"):
-            if not (sla.get(_sla_unit) or "").strip():
+            if not _yaml_text_ok(sla.get(_sla_unit)):
                 errors.append({
                     "field": f"metadata.sla.{_sla_unit}",
                     "message": f"Field wajib 'metadata.sla.{_sla_unit}' tidak ditemukan atau kosong.",
@@ -2181,19 +2522,19 @@ async def validate_yaml_import(
         # #102 Phase 3: logical_type, physical_type & description wajib per kolom
         # ber-name (mirrors write-path #102 PR-B slices 3+4).
         col_name = col.get("column") or f"[{i}]"
-        if col.get("column") and not (col.get("logical_type") or "").strip():
+        if col.get("column") and not _yaml_text_ok(col.get("logical_type")):
             errors.append({
                 "field": f"model[{i}].logical_type",
                 "message": f"Kolom '{col_name}': field wajib 'logical_type' tidak ditemukan atau kosong.",
                 "suggestion": "Isi tipe data bisnis kolom (mis. 'String', 'UUID', 'Integer').",
             })
-        if col.get("column") and not (col.get("physical_type") or "").strip():
+        if col.get("column") and not _yaml_text_ok(col.get("physical_type")):
             errors.append({
                 "field": f"model[{i}].physical_type",
                 "message": f"Kolom '{col_name}': field wajib 'physical_type' tidak ditemukan atau kosong.",
                 "suggestion": "Isi tipe data teknis kolom (mis. 'VARCHAR(255)', 'INT', 'BIGINT').",
             })
-        if col.get("column") and not (col.get("description") or "").strip():
+        if col.get("column") and not _yaml_text_ok(col.get("description")):
             errors.append({
                 "field": f"model[{i}].description",
                 "message": f"Kolom '{col_name}': field wajib 'description' tidak ditemukan atau kosong.",
@@ -2243,6 +2584,31 @@ async def validate_yaml_import(
             "suggestions": [e.get("suggestion") for e in errors if e.get("suggestion")],
         }
 
+    # Lapis terakhir: cocokkan dengan model Pydantic `All`.
+    validation_data = data
+    if not data.get("contract_number"):
+        validation_data = {**data, "contract_number": "PENDING"}
+    try:
+        parsed = All(**validation_data)
+    except ValidationError as e:
+        return {
+            "valid": False,
+            "layer": "pydantic_schema",
+            "errors": _pydantic_errors(e),
+            "warnings": warnings,
+            "suggestions": [],
+        }
+
+    value_errors = contract_value_errors(parsed)  # #184
+    if value_errors:
+        return {
+            "valid": False,
+            "layer": "contract_rules",
+            "errors": value_errors,
+            "warnings": warnings,
+            "suggestions": [],
+        }
+
     summary = {
         "contract_name": metadata.get("name"),
         "owner": metadata.get("owner"),
@@ -2278,34 +2644,34 @@ async def import_yaml_contract(
     dulu via converter registry, lalu lewat jalur enforcement & insert yang sama
     dengan import BeeScout native (`format=beescout`, default).
     """
-    content = await file.read()
-
     try:
-        data = yaml.safe_load(content)
-    except yaml.YAMLError as e:
-        raise HTTPException(status_code=422, detail=f"YAML syntax error: {str(e)}")
+        data = await _read_yaml_upload(file)
+    except _YamlFileInvalid as e:
+        raise HTTPException(status_code=422, detail=f"YAML syntax error: {e.message}")
 
     if not isinstance(data, dict):
         raise HTTPException(status_code=422, detail="File YAML tidak valid.")
 
     # #100/#154: konversi <format> → BeeScout sebelum enforcement/insert.
-    if format != "beescout":
-        conv = converter_registry.get_converter(format)
-        if conv is None or not conv.can_import:
-            raise HTTPException(
-                status_code=400,
-                detail="Format tidak didukung. Format import tersedia: beescout, "
-                       + ", ".join(f for f in converter_registry.available_formats()
-                                   if converter_registry.get_converter(f).can_import),
-            )
-        data, _ = conv.import_fn(data)
+    try:
+        data, _ = _yaml_convert(data, format)
+    except _YamlStructureInvalid as e:
+        detail = "; ".join(f"{err['field']}: {err['message']}" for err in e.errors)
+        raise HTTPException(status_code=422, detail=detail)
+
+    structure_errors = _yaml_structure_errors(data)
+    if structure_errors:
+        detail = "; ".join(
+            f"{err['field']}: {err['message']}" for err in structure_errors
+        )
+        raise HTTPException(status_code=422, detail=detail)
 
     # Write-time enforcement (#102 Phase 3): mirrors /datacontract/add checks
     # agar YAML import tidak bisa bypass validasi yang berlaku di write-path biasa.
     _meta_imp = data.get("metadata") or {}
 
     _desc_imp = _meta_imp.get("description") or {}
-    if not (_desc_imp.get("purpose") or "").strip() or not (_desc_imp.get("usage") or "").strip():
+    if not _yaml_text_ok(_desc_imp.get("purpose")) or not _yaml_text_ok(_desc_imp.get("usage")):
         raise HTTPException(
             status_code=422,
             detail="metadata.description.purpose dan metadata.description.usage wajib diisi (#102).",
@@ -2317,7 +2683,7 @@ async def import_yaml_contract(
                 status_code=422,
                 detail=f"metadata.stakeholders[{i}].date_in wajib diisi (#114).",
             )
-        if s.get("name") and not (s.get("email") or "").strip():
+        if s.get("name") and not _yaml_text_ok(s.get("email")):
             raise HTTPException(
                 status_code=422,
                 detail=f"metadata.stakeholders[{i}].email wajib diisi (#102).",
@@ -2325,9 +2691,9 @@ async def import_yaml_contract(
 
     for i, col in enumerate(data.get("model") or []):
         if col.get("column") and (
-            not (col.get("logical_type") or "").strip()
-            or not (col.get("physical_type") or "").strip()
-            or not (col.get("description") or "").strip()
+            not _yaml_text_ok(col.get("logical_type"))
+            or not _yaml_text_ok(col.get("physical_type"))
+            or not _yaml_text_ok(col.get("description"))
         ):
             raise HTTPException(
                 status_code=422,
@@ -2344,7 +2710,7 @@ async def import_yaml_contract(
         if _sla_imp.get(_f) is None:
             _sla_imp_missing.append(_f)
     for _f in ("availability_unit", "frequency_unit"):
-        if not (_sla_imp.get(_f) or "").strip():
+        if not _yaml_text_ok(_sla_imp.get(_f)):
             _sla_imp_missing.append(_f)
     if _sla_imp_missing:
         raise HTTPException(
@@ -2398,6 +2764,30 @@ async def import_yaml_contract(
             status_code=422,
             detail=VISIBILITY_STAKEHOLDER_REQ_MSG,
         )
+
+    # Field milik server diabaikan dari file; samakan dengan /datacontract/add.
+    for key in list(data.keys()):
+        if key in ("created_by", "managers", "approval_status", "approval_id") or key.startswith("pending_"):
+            data.pop(key, None)
+    data["created_by"] = user["usr"]
+    data["managers"] = []
+    data["approval_status"] = None
+    data["pending_changes"] = None
+    data["pending_by"] = None
+
+    # Lapis terakhir: cocokkan dengan model Pydantic `All` sebelum insert.
+    validation_data = data
+    if not data.get("contract_number"):
+        validation_data = {**data, "contract_number": "PENDING"}
+    try:
+        parsed = All(**validation_data)
+    except ValidationError as e:
+        detail = "; ".join(
+            f"{err['field']}: {err['message']}" for err in _pydantic_errors(e)
+        )
+        raise HTTPException(status_code=422, detail=f"Kontrak tidak valid: {detail}")
+
+    _raise_contract_value_errors(parsed)  # #184
 
     if not data.get("contract_number"):
         data["contract_number"] = await cn_generator()
@@ -2467,8 +2857,13 @@ async def vote_approval(
         raise HTTPException(status_code=409, detail=f"Approval sudah {record['status']}.")
     if username not in record["approvers"]:
         raise HTTPException(status_code=403, detail=random.choice(usrnotallowed))
-    already_voted = any(v["username"] == username for v in record.get("votes", []))
-    if already_voted:
+
+    votes = record.get("votes", [])
+    has_valid_vote = any(
+        v.get("username") == username and v.get("vote") in ("approved", "rejected")
+        for v in votes
+    )
+    if has_valid_vote:
         raise HTTPException(status_code=409, detail="Anda sudah memberikan vote.")
 
     new_vote = {
@@ -2477,16 +2872,62 @@ async def vote_approval(
         "reason": vote_data.reason,
         "voted_at": datetime.now().isoformat(),
     }
-    await aprcollection.update_one({"approval_id": approval_id}, {"$push": {"votes": new_vote}})
+    # #186: vote disimpan atomik — hanya bila approval masih pending dan user
+    # belum punya vote valid. Vote lama yang nilainya tak dikenal diganti.
+    has_unknown_vote = any(v.get("username") == username for v in votes)
+    if has_unknown_vote:
+        vote_filter = {
+            "approval_id": approval_id,
+            "status": "pending",
+            "votes": {"$elemMatch": {
+                "username": username,
+                "vote": {"$nin": ["approved", "rejected"]},
+            }},
+        }
+        vote_update = [{
+            "$set": {
+                "votes": {
+                    "$concatArrays": [
+                        {"$filter": {
+                            "input": "$votes",
+                            "as": "v",
+                            "cond": {"$ne": ["$$v.username", {"$literal": username}]},
+                        }},
+                        [{"$literal": new_vote}],
+                    ]
+                }
+            }
+        }]
+    else:
+        vote_filter = {
+            "approval_id": approval_id,
+            "status": "pending",
+            "votes.username": {"$ne": username},
+        }
+        vote_update = {"$push": {"votes": new_vote}}
+
+    vote_result = await aprcollection.update_one(vote_filter, vote_update)
+    if getattr(vote_result, "modified_count", 0) == 0:
+        current = await aprcollection.find_one({"approval_id": approval_id})
+        if not current:
+            raise HTTPException(status_code=404, detail="Approval tidak ditemukan.")
+        if current.get("status") != "pending":
+            raise HTTPException(status_code=409, detail=f"Approval sudah {current['status']}.")
+        raise HTTPException(status_code=409, detail="Anda sudah memberikan vote.")
 
     # Tipe pengajuan — default contract_change untuk approval lama (issue #69).
     approval_type = record.get("type", "contract_change")
 
     if vote_data.vote == "rejected":
-        await aprcollection.update_one(
-            {"approval_id": approval_id},
+        # Klaim status kondisional: hanya satu request yang boleh mengubahnya.
+        claim = await aprcollection.update_one(
+            {"approval_id": approval_id, "status": "pending"},
             {"$set": {"status": "rejected", "resolved_at": datetime.now().isoformat()}},
         )
+        if getattr(claim, "modified_count", 0) == 0:
+            current = await aprcollection.find_one({"approval_id": approval_id})
+            status = current.get("status") if current else "tidak diketahui"
+            raise HTTPException(status_code=409, detail=f"Approval sudah {status}.")
         # Reset state pending hanya untuk perubahan kontrak. Untuk rule
         # catalog, tidak ada side-effect lain yang perlu di-rollback.
         if approval_type == "contract_change":
@@ -2510,53 +2951,83 @@ async def vote_approval(
     if not consensus:
         return {"message": "Vote diterima. Menunggu persetujuan anggota lain."}
 
-    # Konsensus tercapai → terapkan sesuai jenis pengajuan.
-    if approval_type == "contract_change":
-        _allowed = {"standard_version", "metadata", "model", "ports", "examples"}
-        changes = {k: v for k, v in record["proposed_changes"].items() if k in _allowed}
-        changes["approval_status"] = None
-        changes["pending_changes"] = None
-        changes["pending_by"] = None
-        changes["approval_id"] = None
-        await dccollection.update_one(
-            {"contract_number": record.get("contract_number")},
-            {"$set": changes},
-        )
-        await aprcollection.update_one(
-            {"approval_id": approval_id},
-            {"$set": {"status": "approved", "resolved_at": datetime.now().isoformat()}},
-        )
-        return {"message": "Semua setuju. Perubahan kontrak berhasil diterapkan."}
-
-    if approval_type == "rule_catalog_create":
-        # Cek konflik code baru terhadap katalog saat ini — bila admin sempat
-        # membuat modul dengan code sama setelah pengajuan diajukan, batalkan
-        # apply supaya tidak ada duplikat (tanpa unique index DB).
-        rule = record["proposed_changes"]
-        code = rule.get("code") or record.get("target_id")
-        existing = await catalogcollection.find_one({"code": code})
-        if existing:
-            await aprcollection.update_one(
-                {"approval_id": approval_id},
-                {"$set": {
-                    "status": "rejected",
-                    "resolved_at": datetime.now().isoformat(),
-                    "rejection_reason": f"Modul dengan code '{code}' sudah ada di katalog saat pengajuan disetujui.",
-                }},
-            )
-            raise HTTPException(
-                status_code=409,
-                detail=f"Modul '{code}' sudah ada di katalog. Pengajuan otomatis ditolak.",
-            )
-        await catalogcollection.insert_one(rule)
-        await aprcollection.update_one(
-            {"approval_id": approval_id},
-            {"$set": {"status": "approved", "resolved_at": datetime.now().isoformat()}},
-        )
-        return {"message": f"Semua setuju. Modul '{code}' ditambahkan ke katalog."}
-
-    # Unknown type — defensif, jangan biarkan approval nyangkut di pending.
-    raise HTTPException(
-        status_code=500,
-        detail=f"Tipe approval '{approval_type}' tidak dikenal. Hubungi administrator.",
+    # Konsensus tercapai → klaim status dulu, baru terapkan hasilnya.
+    claim = await aprcollection.update_one(
+        {"approval_id": approval_id, "status": "pending"},
+        {"$set": {"status": "approved", "resolved_at": datetime.now().isoformat()}},
     )
+    if getattr(claim, "modified_count", 0) == 0:
+        current = await aprcollection.find_one({"approval_id": approval_id})
+        status = current.get("status") if current else "tidak diketahui"
+        raise HTTPException(status_code=409, detail=f"Approval sudah {status}.")
+
+    try:
+        if approval_type == "contract_change":
+            _allowed = {"standard_version", "metadata", "model", "ports", "examples"}
+            changes = {k: v for k, v in record["proposed_changes"].items() if k in _allowed}
+            changes["approval_status"] = None
+            changes["pending_changes"] = None
+            changes["pending_by"] = None
+            changes["approval_id"] = None
+            await dccollection.update_one(
+                {"contract_number": record.get("contract_number")},
+                {"$set": changes},
+            )
+            return {"message": "Semua setuju. Perubahan kontrak berhasil diterapkan."}
+
+        if approval_type == "rule_catalog_create":
+            # Cek konflik code baru terhadap katalog saat ini — bila admin sempat
+            # membuat modul dengan code sama setelah pengajuan diajukan, batalkan
+            # apply supaya tidak ada duplikat (tanpa unique index DB).
+            rule = record["proposed_changes"]
+            code = rule.get("code") or record.get("target_id")
+            existing = await catalogcollection.find_one({"code": code})
+            if existing:
+                await aprcollection.update_one(
+                    {"approval_id": approval_id, "status": "approved"},
+                    {"$set": {
+                        "status": "rejected",
+                        "resolved_at": datetime.now().isoformat(),
+                        "rejection_reason": f"Modul dengan code '{code}' sudah ada di katalog saat pengajuan disetujui.",
+                    }},
+                )
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"Modul '{code}' sudah ada di katalog. Pengajuan otomatis ditolak.",
+                )
+            await catalogcollection.insert_one(rule)
+            return {"message": f"Semua setuju. Modul '{code}' ditambahkan ke katalog."}
+
+        # Unknown type — defensif, jangan biarkan approval nyangkut di pending.
+        raise HTTPException(
+            status_code=500,
+            detail=f"Tipe approval '{approval_type}' tidak dikenal. Hubungi administrator.",
+        )
+    except HTTPException:
+        if approval_type not in ("contract_change", "rule_catalog_create"):
+            # Hapus vote pemicu supaya user bisa vote ulang.
+            await aprcollection.update_one(
+                {"approval_id": approval_id, "status": "approved"},
+                {
+                    "$set": {"status": "pending", "resolved_at": None},
+                    "$pull": {"votes": {
+                        "username": username,
+                        "voted_at": new_vote["voted_at"],
+                    }},
+                },
+            )
+        raise
+    except Exception:
+        # Penerapan gagal — kembalikan ke pending dan hapus vote pemicu
+        # supaya pengajuan tidak hilang dan user bisa vote ulang.
+        await aprcollection.update_one(
+            {"approval_id": approval_id, "status": "approved"},
+            {
+                "$set": {"status": "pending", "resolved_at": None},
+                "$pull": {"votes": {
+                    "username": username,
+                    "voted_at": new_vote["voted_at"],
+                }},
+            },
+        )
+        raise

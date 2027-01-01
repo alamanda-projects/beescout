@@ -6,6 +6,8 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { requiredEmailField, requiredString, requiredInt, cronField, enumField } from '@/lib/zod-helpers'
 import { useParams, useRouter } from 'next/navigation'
+import { contractNumberFromParam, contractPath } from '@/lib/contract-url'
+import Link from 'next/link'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { getContractByNumber, updateContract, getUsersBasic } from '@/lib/api/contracts'
 import { getDomainsBasic } from '@/lib/api/domains'
@@ -29,6 +31,7 @@ import { CONTRACT_TYPES, CONSUMPTION_MODES, STAKEHOLDER_ROLE_GROUPS, STAKEHOLDER
 import { isBusinessUser } from '@/types/user'
 import { COLUMN_FLAG_HELP, DATA_TYPE_HELP, SEMANTIC_HELP, SEMANTIC_CLASSIFICATIONS } from '@/lib/field-help'
 import { normalizeSemantic } from '@/lib/semantic'
+import { canEditContract } from '@/lib/permissions'
 
 const schema = z.object({
   standard_version: z.string().min(1, 'Wajib diisi'),
@@ -159,13 +162,15 @@ type FormData = z.infer<typeof schema>
 const SECTIONS = ['Informasi Dasar', 'SLA & Pemangku', 'Struktur Data', 'Koneksi (Port)']
 
 export default function EditContractPage() {
-  const { cn } = useParams<{ cn: string }>()
+  const params = useParams<{ cn: string }>()
+  const cn = contractNumberFromParam(params.cn)
   const router = useRouter()
   const queryClient = useQueryClient()
   const [activeSection, setActiveSection] = useState(0)
   const [isSubmitting, setIsSubmitting] = useState(false)
-  const { data: user } = useQuery({ queryKey: ['me'], queryFn: getMe })
+  const { data: user, isLoading: userLoading } = useQuery({ queryKey: ['me'], queryFn: getMe })
   const userRole = user?.group_access ?? 'business_user'
+  const isAdmin = userRole === 'admin' || userRole === 'root'
   // Direktori user utk dropdown stakeholder (ADR-0004).
   const { data: userOptions = [] } = useQuery({ queryKey: ['users-basic'], queryFn: getUsersBasic })
   // Katalog domain untuk dropdown Pemilik (#73).
@@ -376,13 +381,24 @@ export default function EditContractPage() {
           })),
         examples: (contract as any)?.examples ?? { type: null, data: null },
       }
-      await updateContract(cn, payload)
+      const result = await updateContract(cn, payload) as
+        | { approval_id?: string; error?: string }
+        | undefined
+      // Backend bisa menjawab 200 dengan {"error": ...}: perlakukan sebagai gagal.
+      if (result?.error) {
+        toast.error(String(result.error))
+        return
+      }
       // Detail page cache 'contract' bisa stale (mis. tab YAML masih
       // tampilkan data lama). Mark stale TANPA await — kalau refetch
       // throw karena alasan apa pun, jangan ganggu success path.
       queryClient.invalidateQueries({ queryKey: ['contract', cn] })
-      toast.success('Perubahan berhasil diajukan dan menunggu persetujuan')
-      router.push(`/contracts/${cn}`)
+      toast.success(
+        result?.approval_id
+          ? 'Perubahan berhasil diajukan dan menunggu persetujuan'
+          : 'Perubahan berhasil disimpan'
+      )
+      router.push(contractPath(cn))
     } catch (err: unknown) {
       const detail = (err as any)?.response?.data?.detail
       let msg = 'Gagal mengajukan perubahan.'
@@ -396,7 +412,7 @@ export default function EditContractPage() {
 
   const { watch, register, formState: { errors }, setValue } = form
 
-  if (isLoading) {
+  if (isLoading || userLoading) {
     return (
       <div className="max-w-3xl space-y-4">
         <Skeleton className="h-8 w-64" />
@@ -410,6 +426,18 @@ export default function EditContractPage() {
       <div className="text-center py-16 text-muted-foreground">
         <p className="font-medium text-slate-700">Kontrak tidak ditemukan</p>
         <Button variant="outline" className="mt-4" onClick={() => router.back()}>Kembali</Button>
+      </div>
+    )
+  }
+
+  if (!canEditContract(user, contract)) {
+    return (
+      <div className="text-center py-16 text-muted-foreground">
+        <p className="font-medium text-slate-700">Anda tidak memiliki akses untuk mengedit kontrak ini</p>
+        <p className="text-sm mt-1">Hanya admin, pembuat, atau pengelola kontrak yang dapat mengubahnya.</p>
+        <Button asChild variant="outline" className="mt-4">
+          <Link href={contractPath(cn)}>Kembali ke Detail Kontrak</Link>
+        </Button>
       </div>
     )
   }
@@ -1118,7 +1146,9 @@ export default function EditContractPage() {
           </div>
           <Button type="submit" disabled={isSubmitting}>
             {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save size={15} className="mr-2" />}
-            {isSubmitting ? 'Mengajukan...' : 'Ajukan Perubahan'}
+            {isSubmitting
+              ? (isAdmin ? 'Menyimpan...' : 'Mengajukan...')
+              : (isAdmin ? 'Simpan Perubahan' : 'Ajukan Perubahan')}
           </Button>
         </div>
       </form>

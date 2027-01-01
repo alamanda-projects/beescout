@@ -16,6 +16,7 @@
 
 import { useState, useRef, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
+import { contractPath } from '@/lib/contract-url'
 import { validateYaml, importYaml } from '@/lib/api/catalog'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -173,7 +174,7 @@ function ImportYamlModal({ context, contractNumber, onPrefill, onClose }: ModalP
       const saved = await importYaml(targetFile, sourceFormat)
       toast.success(`Kontrak "${saved.metadata?.name}" berhasil diimport.`)
       onClose()
-      router.push(`/contracts/${saved.contract_number}`)
+      router.push(contractPath(saved.contract_number))
       router.refresh()
     } catch (err: unknown) {
       const detail = (err as any)?.response?.data?.detail
