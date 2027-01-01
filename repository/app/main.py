@@ -404,7 +404,7 @@ async def derive_catalog_approvers() -> tuple[Dict[str, list], list]:
     "Opsi C khusus steward-only" yang dicatat saat diskusi #27.
     """
     docs = await usrcollection.find(
-        {"group_access": {"$in": grplvladmin}, "is_active": True},
+        {"type": "user", "group_access": {"$in": grplvladmin}, "is_active": True},
         {"username": 1, "_id": 0},
     ).to_list(None)
     stewards = sorted({u["username"] for u in docs})
@@ -2468,8 +2468,13 @@ async def vote_approval(
         raise HTTPException(status_code=409, detail=f"Approval sudah {record['status']}.")
     if username not in record["approvers"]:
         raise HTTPException(status_code=403, detail=random.choice(usrnotallowed))
-    already_voted = any(v["username"] == username for v in record.get("votes", []))
-    if already_voted:
+
+    votes = record.get("votes", [])
+    has_valid_vote = any(
+        v.get("username") == username and v.get("vote") in ("approved", "rejected")
+        for v in votes
+    )
+    if has_valid_vote:
         raise HTTPException(status_code=409, detail="Anda sudah memberikan vote.")
 
     new_vote = {
@@ -2478,16 +2483,62 @@ async def vote_approval(
         "reason": vote_data.reason,
         "voted_at": datetime.now().isoformat(),
     }
-    await aprcollection.update_one({"approval_id": approval_id}, {"$push": {"votes": new_vote}})
+    # #186: vote disimpan atomik — hanya bila approval masih pending dan user
+    # belum punya vote valid. Vote lama yang nilainya tak dikenal diganti.
+    has_unknown_vote = any(v.get("username") == username for v in votes)
+    if has_unknown_vote:
+        vote_filter = {
+            "approval_id": approval_id,
+            "status": "pending",
+            "votes": {"$elemMatch": {
+                "username": username,
+                "vote": {"$nin": ["approved", "rejected"]},
+            }},
+        }
+        vote_update = [{
+            "$set": {
+                "votes": {
+                    "$concatArrays": [
+                        {"$filter": {
+                            "input": "$votes",
+                            "as": "v",
+                            "cond": {"$ne": ["$$v.username", {"$literal": username}]},
+                        }},
+                        [{"$literal": new_vote}],
+                    ]
+                }
+            }
+        }]
+    else:
+        vote_filter = {
+            "approval_id": approval_id,
+            "status": "pending",
+            "votes.username": {"$ne": username},
+        }
+        vote_update = {"$push": {"votes": new_vote}}
+
+    vote_result = await aprcollection.update_one(vote_filter, vote_update)
+    if getattr(vote_result, "modified_count", 0) == 0:
+        current = await aprcollection.find_one({"approval_id": approval_id})
+        if not current:
+            raise HTTPException(status_code=404, detail="Approval tidak ditemukan.")
+        if current.get("status") != "pending":
+            raise HTTPException(status_code=409, detail=f"Approval sudah {current['status']}.")
+        raise HTTPException(status_code=409, detail="Anda sudah memberikan vote.")
 
     # Tipe pengajuan — default contract_change untuk approval lama (issue #69).
     approval_type = record.get("type", "contract_change")
 
     if vote_data.vote == "rejected":
-        await aprcollection.update_one(
-            {"approval_id": approval_id},
+        # Klaim status kondisional: hanya satu request yang boleh mengubahnya.
+        claim = await aprcollection.update_one(
+            {"approval_id": approval_id, "status": "pending"},
             {"$set": {"status": "rejected", "resolved_at": datetime.now().isoformat()}},
         )
+        if getattr(claim, "modified_count", 0) == 0:
+            current = await aprcollection.find_one({"approval_id": approval_id})
+            status = current.get("status") if current else "tidak diketahui"
+            raise HTTPException(status_code=409, detail=f"Approval sudah {status}.")
         # Reset state pending hanya untuk perubahan kontrak. Untuk rule
         # catalog, tidak ada side-effect lain yang perlu di-rollback.
         if approval_type == "contract_change":
@@ -2511,53 +2562,83 @@ async def vote_approval(
     if not consensus:
         return {"message": "Vote diterima. Menunggu persetujuan anggota lain."}
 
-    # Konsensus tercapai → terapkan sesuai jenis pengajuan.
-    if approval_type == "contract_change":
-        _allowed = {"standard_version", "metadata", "model", "ports", "examples"}
-        changes = {k: v for k, v in record["proposed_changes"].items() if k in _allowed}
-        changes["approval_status"] = None
-        changes["pending_changes"] = None
-        changes["pending_by"] = None
-        changes["approval_id"] = None
-        await dccollection.update_one(
-            {"contract_number": record.get("contract_number")},
-            {"$set": changes},
-        )
-        await aprcollection.update_one(
-            {"approval_id": approval_id},
-            {"$set": {"status": "approved", "resolved_at": datetime.now().isoformat()}},
-        )
-        return {"message": "Semua setuju. Perubahan kontrak berhasil diterapkan."}
-
-    if approval_type == "rule_catalog_create":
-        # Cek konflik code baru terhadap katalog saat ini — bila admin sempat
-        # membuat modul dengan code sama setelah pengajuan diajukan, batalkan
-        # apply supaya tidak ada duplikat (tanpa unique index DB).
-        rule = record["proposed_changes"]
-        code = rule.get("code") or record.get("target_id")
-        existing = await catalogcollection.find_one({"code": code})
-        if existing:
-            await aprcollection.update_one(
-                {"approval_id": approval_id},
-                {"$set": {
-                    "status": "rejected",
-                    "resolved_at": datetime.now().isoformat(),
-                    "rejection_reason": f"Modul dengan code '{code}' sudah ada di katalog saat pengajuan disetujui.",
-                }},
-            )
-            raise HTTPException(
-                status_code=409,
-                detail=f"Modul '{code}' sudah ada di katalog. Pengajuan otomatis ditolak.",
-            )
-        await catalogcollection.insert_one(rule)
-        await aprcollection.update_one(
-            {"approval_id": approval_id},
-            {"$set": {"status": "approved", "resolved_at": datetime.now().isoformat()}},
-        )
-        return {"message": f"Semua setuju. Modul '{code}' ditambahkan ke katalog."}
-
-    # Unknown type — defensif, jangan biarkan approval nyangkut di pending.
-    raise HTTPException(
-        status_code=500,
-        detail=f"Tipe approval '{approval_type}' tidak dikenal. Hubungi administrator.",
+    # Konsensus tercapai → klaim status dulu, baru terapkan hasilnya.
+    claim = await aprcollection.update_one(
+        {"approval_id": approval_id, "status": "pending"},
+        {"$set": {"status": "approved", "resolved_at": datetime.now().isoformat()}},
     )
+    if getattr(claim, "modified_count", 0) == 0:
+        current = await aprcollection.find_one({"approval_id": approval_id})
+        status = current.get("status") if current else "tidak diketahui"
+        raise HTTPException(status_code=409, detail=f"Approval sudah {status}.")
+
+    try:
+        if approval_type == "contract_change":
+            _allowed = {"standard_version", "metadata", "model", "ports", "examples"}
+            changes = {k: v for k, v in record["proposed_changes"].items() if k in _allowed}
+            changes["approval_status"] = None
+            changes["pending_changes"] = None
+            changes["pending_by"] = None
+            changes["approval_id"] = None
+            await dccollection.update_one(
+                {"contract_number": record.get("contract_number")},
+                {"$set": changes},
+            )
+            return {"message": "Semua setuju. Perubahan kontrak berhasil diterapkan."}
+
+        if approval_type == "rule_catalog_create":
+            # Cek konflik code baru terhadap katalog saat ini — bila admin sempat
+            # membuat modul dengan code sama setelah pengajuan diajukan, batalkan
+            # apply supaya tidak ada duplikat (tanpa unique index DB).
+            rule = record["proposed_changes"]
+            code = rule.get("code") or record.get("target_id")
+            existing = await catalogcollection.find_one({"code": code})
+            if existing:
+                await aprcollection.update_one(
+                    {"approval_id": approval_id, "status": "approved"},
+                    {"$set": {
+                        "status": "rejected",
+                        "resolved_at": datetime.now().isoformat(),
+                        "rejection_reason": f"Modul dengan code '{code}' sudah ada di katalog saat pengajuan disetujui.",
+                    }},
+                )
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"Modul '{code}' sudah ada di katalog. Pengajuan otomatis ditolak.",
+                )
+            await catalogcollection.insert_one(rule)
+            return {"message": f"Semua setuju. Modul '{code}' ditambahkan ke katalog."}
+
+        # Unknown type — defensif, jangan biarkan approval nyangkut di pending.
+        raise HTTPException(
+            status_code=500,
+            detail=f"Tipe approval '{approval_type}' tidak dikenal. Hubungi administrator.",
+        )
+    except HTTPException:
+        if approval_type not in ("contract_change", "rule_catalog_create"):
+            # Hapus vote pemicu supaya user bisa vote ulang.
+            await aprcollection.update_one(
+                {"approval_id": approval_id, "status": "approved"},
+                {
+                    "$set": {"status": "pending", "resolved_at": None},
+                    "$pull": {"votes": {
+                        "username": username,
+                        "voted_at": new_vote["voted_at"],
+                    }},
+                },
+            )
+        raise
+    except Exception:
+        # Penerapan gagal — kembalikan ke pending dan hapus vote pemicu
+        # supaya pengajuan tidak hilang dan user bisa vote ulang.
+        await aprcollection.update_one(
+            {"approval_id": approval_id, "status": "approved"},
+            {
+                "$set": {"status": "pending", "resolved_at": None},
+                "$pull": {"votes": {
+                    "username": username,
+                    "voted_at": new_vote["voted_at"],
+                }},
+            },
+        )
+        raise
