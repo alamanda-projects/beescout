@@ -1,13 +1,19 @@
 import { apiClient } from './client'
+import { clearSessionCache } from '@/lib/session-cache'
 import type { User, SAKey } from '@/types/user'
 
 export async function login(username: string, password: string) {
   const res = await apiClient.post('/login', { username, password })
+  await clearSessionCache()
   return res.data
 }
 
 export async function logout() {
-  await apiClient.post('/logout')
+  try {
+    await apiClient.post('/logout')
+  } finally {
+    await clearSessionCache()
+  }
 }
 
 export async function getMe(): Promise<User> {
@@ -21,6 +27,6 @@ export async function getSAKeys(): Promise<{ sakeys: SAKey[] }> {
 }
 
 export async function createSAKey() {
-  const res = await apiClient.get('/sakey/create')
+  const res = await apiClient.post('/sakey/create')
   return res.data
 }

@@ -2,6 +2,7 @@
 
 import { useQuery } from '@tanstack/react-query'
 import Link from 'next/link'
+import { contractPath } from '@/lib/contract-url'
 import { getMe } from '@/lib/api/auth'
 import { getAllContracts } from '@/lib/api/admin'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -91,7 +92,7 @@ export default function AdminDashboardPage() {
                 {recent.map((c: Contract) => (
                   <TableRow key={c.contract_number}>
                     <TableCell>
-                      <Link href={`/contracts/${c.contract_number}`} className="font-medium hover:text-indigo-600 transition-colors">
+                      <Link href={contractPath(c.contract_number)} className="font-medium hover:text-indigo-600 transition-colors">
                         {c.metadata?.name}
                       </Link>
                       <p className="text-xs text-muted-foreground mt-0.5 font-mono">{c.contract_number}</p>
@@ -99,7 +100,7 @@ export default function AdminDashboardPage() {
                     <TableCell className="text-sm">{c.metadata?.owner ?? '-'}</TableCell>
                     <TableCell><Badge variant="secondary" className="capitalize">{c.metadata?.type}</Badge></TableCell>
                     <TableCell>
-                      <Link href={`/contracts/${c.contract_number}`}>
+                      <Link href={contractPath(c.contract_number)}>
                         <ArrowRight size={15} className="text-muted-foreground hover:text-indigo-600" />
                       </Link>
                     </TableCell>

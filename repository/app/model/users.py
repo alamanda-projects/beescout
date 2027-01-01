@@ -5,7 +5,7 @@
 # # # Function: BaseModel Data Contract - User creation
 # # # =======================
 
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, EmailStr, Field, StrictStr
 from typing import List, Optional, Union
 import datetime
 from email_validator import validate_email, EmailNotValidError
@@ -34,3 +34,14 @@ class SetupRequest(BaseModel):
     password: str
     import_sample_contracts: bool = False
     import_catalog_rules: bool = False
+
+
+# Payload login — tipe salah, kosong, atau field hilang ditolak 422.
+class LoginRequest(BaseModel):
+    username: StrictStr = Field(..., min_length=1, max_length=128)
+    password: StrictStr = Field(..., min_length=1, max_length=1024)
+
+
+class SakeyLoginRequest(BaseModel):
+    client_id: StrictStr = Field(..., min_length=1, max_length=128)
+    private_key: StrictStr = Field(..., min_length=1, max_length=4096)

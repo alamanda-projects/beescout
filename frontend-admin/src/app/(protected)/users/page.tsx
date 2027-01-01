@@ -14,7 +14,6 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Badge } from '@/components/ui/badge'
 import { Separator } from '@/components/ui/separator'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -280,17 +279,19 @@ export default function UsersPage() {
     }
   }
 
-  const filtered = users.filter(u => {
+  // Hanya entri yang punya username yang ditampilkan dan dihitung.
+  const userList = users.filter(u => !!u.username)
+  const filtered = userList.filter(u => {
     const q = search.toLowerCase()
     return !q ||
-      u.username.toLowerCase().includes(q) ||
-      u.name.toLowerCase().includes(q) ||
-      u.group_access.toLowerCase().includes(q) ||
-      u.data_domain.toLowerCase().includes(q)
+      (u.username || '').toLowerCase().includes(q) ||
+      (u.name || '').toLowerCase().includes(q) ||
+      (u.group_access || '').toLowerCase().includes(q) ||
+      (u.data_domain || '').toLowerCase().includes(q)
   })
 
-  const activeCount   = users.filter(u => u.is_active).length
-  const inactiveCount = users.filter(u => !u.is_active).length
+  const activeCount   = userList.filter(u => u.is_active).length
+  const inactiveCount = userList.filter(u => !u.is_active).length
 
   function handleEditClose() { setEditTarget(null) }
   function handleDeleteClose() { setDeleteTarget(null) }
@@ -305,13 +306,15 @@ export default function UsersPage() {
       </div>
 
       <Tabs defaultValue="list">
-        <TabsList className="grid w-full grid-cols-2 max-w-sm">
+        <TabsList className={`grid w-full max-w-sm ${isRoot ? 'grid-cols-2' : 'grid-cols-1'}`}>
           <TabsTrigger value="list" className="flex items-center gap-1.5">
             <Users size={14} />Daftar User
           </TabsTrigger>
-          <TabsTrigger value="create" className="flex items-center gap-1.5">
-            <UserPlus size={14} />Buat User Baru
-          </TabsTrigger>
+          {isRoot && (
+            <TabsTrigger value="create" className="flex items-center gap-1.5">
+              <UserPlus size={14} />Buat User Baru
+            </TabsTrigger>
+          )}
         </TabsList>
 
         {/* ── Tab: Daftar User ─────────────────────────────────────── */}
@@ -466,20 +469,8 @@ export default function UsersPage() {
         </TabsContent>
 
         {/* ── Tab: Buat User Baru ──────────────────────────────────── */}
+        {isRoot && (
         <TabsContent value="create" className="mt-4 space-y-4 max-w-2xl">
-          {!isRoot && (
-            <div className="flex items-start gap-3 p-4 bg-amber-50 border border-amber-200 rounded-lg">
-              <Info size={16} className="text-amber-600 shrink-0 mt-0.5" />
-              <div>
-                <p className="text-sm font-medium text-amber-800">Akses Terbatas</p>
-                <p className="text-sm text-amber-700 mt-0.5">
-                  Hanya akun <Badge variant="outline" className="text-xs mx-0.5">Super Admin</Badge> yang dapat membuat user baru.
-                  Akun Anda: <Badge variant="secondary" className="text-xs">{currentUser?.group_access}</Badge>
-                </p>
-              </div>
-            </div>
-          )}
-
           {success && (
             <div className="flex items-center gap-3 p-4 bg-emerald-50 border border-emerald-200 rounded-lg">
               <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
@@ -588,20 +579,15 @@ export default function UsersPage() {
                   </Label>
                 </div>
 
-                <Button type="submit" className="w-full" disabled={isSubmitting || !isRoot}>
+                <Button type="submit" className="w-full" disabled={isSubmitting}>
                   {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                   {isSubmitting ? 'Membuat...' : 'Buat User'}
                 </Button>
-
-                {!isRoot && (
-                  <p className="text-xs text-center text-muted-foreground">
-                    Tombol dinonaktifkan — Anda bukan Super Admin
-                  </p>
-                )}
               </form>
             </CardContent>
           </Card>
         </TabsContent>
+        )}
       </Tabs>
     </div>
   )

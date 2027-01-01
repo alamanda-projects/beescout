@@ -42,7 +42,7 @@ Identitas mesin untuk integrasi, dibuat oleh `developer`, `admin`, atau `root`.
 
 | Aksi | Endpoint | Catatan |
 |---|---|---|
-| Buat | `GET /sakey/create?scope=contracts:read` | Tanpa `scope` → akses penuh sesuai role pembuat |
+| Buat | `POST /sakey/create?scope=contracts:read` | Tanpa `scope` → akses penuh sesuai role pembuat |
 | Login | `POST /login/midware` (`client_id`, `private_key`) | Sesi dikirim sebagai cookie `access_token` |
 | Verifikasi | `GET /sakey/verify` | Mengembalikan scope & status key |
 | Cabut | `DELETE /sakey/{client_id}` | Pembuat key atau root; sesi aktif langsung ditolak |

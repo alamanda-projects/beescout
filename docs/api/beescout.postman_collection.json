@@ -107,7 +107,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{}",
+              "raw": "{\n  \"client_id\": \"string\",\n  \"private_key\": \"string\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -151,9 +151,9 @@
           "response": []
         },
         {
-          "name": "GET /sakey/create — Create Sakey",
+          "name": "POST /sakey/create — Create Sakey",
           "request": {
-            "method": "GET",
+            "method": "POST",
             "header": [],
             "url": {
               "raw": "{{base_url}}/sakey/create",
@@ -1345,7 +1345,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{}",
+              "raw": "{\n  \"username\": \"string\",\n  \"password\": \"string\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
