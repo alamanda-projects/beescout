@@ -53,6 +53,19 @@ export const requiredInt = (msg = 'Wajib diisi', min?: number, max?: number) =>
   )
 
 /**
+ * Angka opsional untuk field batas (#234).
+ * Teks kosong, null, dan undefined → undefined (tanpa batas); selain itu
+ * diubah ke angka dan divalidasi dengan pesan `msg`. Angka 0 tetap 0.
+ * Menggunakan preprocess agar `z.coerce.number()` tidak mengubah input
+ * kosong menjadi 0 sebelum `.optional()`.
+ */
+export const optionalNumber = (msg = 'Harus berupa angka') =>
+  z.preprocess(
+    (v) => (v === '' || v == null ? undefined : Number(v)),
+    z.number({ error: msg }).optional(),
+  )
+
+/**
  * Cron opsional yang sintaks-nya divalidasi HANYA bila diisi (#114 Phase 3a).
  * Crontab standar 5 field: menit jam tanggal bulan hari. Permissif — dukung
  * bintang, angka, range (`a-b`), list (`a,b`), dan step (slash). Kosong → lolos.
