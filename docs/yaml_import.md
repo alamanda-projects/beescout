@@ -16,6 +16,22 @@ Sistem melakukan validasi berlapis saat file YAML diunggah:
 
 **Batas ukuran file**: unggahan YAML maksimal **512 KB**. File yang lebih besar ditolak dengan HTTP `413` dan pesan yang menyebut batas ukuran. Dokumen dengan alias YAML berlebihan juga ditolak sebagai tidak valid: batasnya **50.000 simpul**, total teks **2.000.000 karakter** (termasuk pengulangan alias), dan kedalaman bersarang maksimal **50 tingkat**. Nilai yang tidak dapat disimpan MongoDB juga ditolak: kunci mapping harus string tanpa karakter NUL, bilangan bulat harus dalam rentang 64-bit bertanda, dan tipe nilai yang didukung hanya teks, angka, boolean, `null`, daftar, mapping, dan tanggal.
 
+## 📏 Validasi Nilai Kontrak (#184 / ADR-0008)
+
+Prinsipnya **ketat saat menulis, longgar saat membaca**. Model Pydantic tetap longgar agar kontrak lama tetap bisa dibaca (mis. `GET /datacontract/filter` tetap `200`), tetapi nilai yang ditulis diperiksa oleh `contract_value_errors()` di [`repository/app/core/contract_rules.py`](../repository/app/core/contract_rules.py). Aturan ini diterapkan di `/datacontract/add`, `/datacontract/update`, `/contracts/validate-yaml`, dan `/contracts/import-yaml` (sesudah pemeriksaan wajib yang sudah ada). Jalur persetujuan (`vote_approval`) tidak menerapkannya.
+
+Yang diperiksa (field opsional yang kosong/`null` diterima):
+
+- `metadata.type` ∈ `CSV | JSON | Table | BigQuery View | dataset | api | stream | report | model`; `metadata.consumption_mode` ∈ `Analytical | Operational`.
+- `dimension` rule kualitas dataset & kolom ∈ `completeness | validity | accuracy | security | uniqueness | timeliness | consistency`; `severity` ∈ `low | medium | high`; `impact` ∈ `operational | financial | regulatory | reputational`.
+- `sla.availability_unit` ∈ `h | d`; `sla.frequency_unit` ∈ `m | h | d`; `availability_start`, `availability_end`, `frequency` tidak negatif.
+- `sla.retention_unit` ∈ `tahun | bulan | pekan | hari | jam` atau singkatan `y | m | w | d | h` (`m` = bulan). `retention` 0 sampai setara 100 tahun: `tahun`/`y` 100, `bulan`/`m` 1200, `pekan`/`w` 5218, `hari`/`d` 36525, `jam`/`h` 876600; tanpa unit maksimal 100.
+- `effective_date`, `expiry_date`, `stakeholders[].date_in`, `stakeholders[].date_out` harus tanggal ISO nyata (`YYYY-MM-DD`, boleh datetime ISO). `expiry_date` tidak boleh sebelum `effective_date`; `date_out` tidak boleh sebelum `date_in`.
+- `stakeholders[].role` ∈ `owner | producer | consumer | reviewer`. Empat peran lama (`engineer`, `analyst`, `architect`, `steward`) hanya ditoleransi di `/datacontract/update` bila peran yang sama sudah ada di `stakeholders` kontrak yang tersimpan (#114).
+- `model[].column` tidak kosong dan unik (tanpa membedakan huruf besar/kecil dan spasi tepi).
+
+Di `/datacontract/add`, `/datacontract/update`, dan `/contracts/import-yaml`, pelanggaran digabung dalam `detail` (422) dengan pemisah `; `; paling banyak 20 error ditampilkan, sisanya diringkas sebagai "dan N kesalahan lain". Di `/contracts/validate-yaml`, hasilnya `200` dengan `valid: false`, `layer: "contract_rules"`, dan daftar `errors` berisi semua pelanggaran. Kontrak lama yang tidak valid tetap bisa dibaca, tetapi update harus memperbaiki nilainya lebih dulu.
+
 ## 🛠️ Endpoints Terkait
 
 | Method | Endpoint | Peran Minimal | Deskripsi |
@@ -32,12 +48,12 @@ Struktur minimal:
 standard_version: 0.5.0
 metadata:
   version: 1.0.0
-  type: TABLE
+  type: CSV
   name: user_activity_logs
   owner: data_platform
   sla:
     retention: 30
-    retention_unit: days
+    retention_unit: hari
 model:
   - column: user_id
     logical_type: string
