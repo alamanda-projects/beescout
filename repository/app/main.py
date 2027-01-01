@@ -6,6 +6,7 @@
 # # # =======================
 
 from fastapi import FastAPI, HTTPException, Depends, Request, Body, UploadFile, File, Query
+from fastapi.exceptions import RequestValidationError
 from pymongo.errors import DuplicateKeyError
 from fastapi.responses import JSONResponse, RedirectResponse, HTMLResponse, Response
 from fastapi.middleware.cors import CORSMiddleware
@@ -13,7 +14,12 @@ from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.util import get_remote_address
 from slowapi.errors import RateLimitExceeded
 from typing import Dict, List, Optional, get_args
-from app.model.users import UserCreate, SetupRequest
+from app.model.users import (
+    LoginRequest,
+    SakeyLoginRequest,
+    UserCreate,
+    SetupRequest,
+)
 from app.model.domains import DomainCreate, DomainUpdate
 from app.core.connection import database, col_usr, col_dgr, col_apr, col_dom
 from app.model.rule_catalog import RuleCatalogCreate, RuleCatalogUpdate, DIMENSION_TYPES
@@ -43,6 +49,7 @@ from app.core.verificator import (
     access_verification,
     access_verification_filter,
     derive_team_scope,
+    find_active_user,
     token_verification,
     SA_SCOPES,
     sakey_expired,
@@ -211,6 +218,28 @@ app = FastAPI(
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
+
+@app.exception_handler(RequestValidationError)
+async def _request_validation_exception_handler(request: Request, exc: RequestValidationError):
+    # Jangan salin nilai input (bisa NaN/Infinity atau objek dalam) ke jawaban.
+    detail = [
+        {
+            "type": err.get("type"),
+            "loc": list(err.get("loc", [])),
+            "msg": err.get("msg"),
+        }
+        for err in exc.errors()
+    ]
+    return JSONResponse(status_code=422, content={"detail": detail})
+
+
+@app.exception_handler(RecursionError)
+async def _recursion_error_handler(request: Request, exc: RecursionError):
+    return JSONResponse(
+        status_code=400,
+        content={"detail": "Permintaan terlalu bertingkat untuk diproses."},
+    )
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
@@ -256,12 +285,15 @@ def verify_sakey_secret(doc: dict, private_key: str) -> bool:
     digest = doc.get("private_key_sha256")
     if digest:
         return hmac.compare_digest(digest, _sakey_digest(private_key))
+    hashed = doc.get("private_key")
+    if not hashed:
+        return False
     try:
         claims = jwt.decode(private_key, sa_secret, algorithms=[sa_alg])
-    except jwt.PyJWTError:
+    except (jwt.PyJWTError, ValueError):
         return False
     return claims.get("cln") == doc.get("client_id") and Hasher.verify_password(
-        private_key, doc["private_key"]
+        private_key, hashed
     )
 
 
@@ -581,21 +613,33 @@ async def welcome():
     return HTMLResponse(content=content)
 
 
+# Pesan seragam: jangan membedakan user tidak ada, password salah, atau nonaktif.
+_LOGIN_FAILED = "Username atau password salah."
+_SAKEY_LOGIN_FAILED = "Client ID atau private key salah."
+# Hash bcrypt tiruan (cost sama dengan hash asli) agar waktu respons setara.
+_LOGIN_DUMMY_HASH = Hasher.get_password_hash("dummy-password-for-timing")
+
+
 # Generate Token
 @app.post("/login")
 @limiter.limit("10/minute")
-async def login_for_access_token(request: Request, credentials: dict = Body(...)):
-    username = credentials.get("username")
-    password = credentials.get("password")
-    if not username or not password:
-        raise HTTPException(status_code=400, detail=random.choice(usrnotallowed))
+async def login_for_access_token(request: Request, credentials: LoginRequest):
+    username = credentials.username
+    password = credentials.password
 
-    db_user = await usrcollection.find_one({"username": username})
+    db_user = await usrcollection.find_one(
+        {"username": username, "type": "user"}
+    )
     if not db_user:
-        raise HTTPException(status_code=400, detail=random.choice(usrnotallowed))
+        Hasher.verify_password(password, _LOGIN_DUMMY_HASH)
+        raise HTTPException(status_code=401, detail=_LOGIN_FAILED)
 
-    if not Hasher.verify_password(password, db_user["password"]):
-        raise HTTPException(status_code=401, detail=random.choice(usrnotallowed))
+    stored_hash = db_user.get("password")
+    if not Hasher.verify_password(password, stored_hash or _LOGIN_DUMMY_HASH):
+        raise HTTPException(status_code=401, detail=_LOGIN_FAILED)
+    # Password diverifikasi dulu, baru status akun.
+    if not stored_hash or not db_user.get("is_active"):
+        raise HTTPException(status_code=401, detail=_LOGIN_FAILED)
 
     access_token_expires = tkn_exp
     access_token = create_jwt_token(
@@ -629,30 +673,30 @@ async def login_for_access_token(request: Request, credentials: dict = Body(...)
 
 @app.post("/login/midware", tags=["user"])
 @limiter.limit("10/minute")
-async def login_with_sakey(request: Request, credentials: dict = Body(...)):
-    client_id = credentials.get("client_id")
-    private_key = credentials.get("private_key")
-
-    if not client_id or not private_key:
-        raise HTTPException(status_code=400, detail=random.choice(usrnotallowed))
+async def login_with_sakey(request: Request, credentials: SakeyLoginRequest):
+    client_id = credentials.client_id
+    private_key = credentials.private_key
 
     sa_user = await usrcollection.find_one(
         {"client_id": client_id, "type": "sa", "is_active": True}
     )
-    if not sa_user:
-        raise HTTPException(status_code=401, detail=random.choice(usrnotallowed))
+    if not sa_user or sakey_expired(sa_user) or not verify_sakey_secret(
+        sa_user, private_key
+    ):
+        raise HTTPException(status_code=401, detail=_SAKEY_LOGIN_FAILED)
 
-    if sakey_expired(sa_user) or not verify_sakey_secret(sa_user, private_key):
-        raise HTTPException(status_code=401, detail=random.choice(usrnotallowed))
+    creator = await find_active_user(sa_user.get("generated_by"))
+    if not creator:
+        raise HTTPException(status_code=401, detail=_SAKEY_LOGIN_FAILED)
 
     access_token = create_jwt_token_sakey(
         {
             "client_id": sa_user["client_id"],
             "cln": sa_user["client_id"],
             "usr": sa_user.get("generated_by"),
-            "lvl": sa_user["group_access"],
-            "sts": sa_user["is_active"],
-            "tim": sa_user["data_domain"],
+            "lvl": creator.get("group_access"),
+            "sts": creator.get("is_active"),
+            "tim": creator.get("data_domain"),
             "typ": sa_user["type"],
         },
         sa_exp * 24 * 60,  # convert days to minutes
@@ -943,7 +987,8 @@ async def revoke_sakey(
 @app.get("/user/lists", tags=["user"])
 async def list_users(current_user: dict = Depends(require_admin)):
     """List semua user. Hanya dapat diakses oleh root dan admin."""
-    cursor = usrcollection.find({}, {"_id": 0, "password": 0, "private_key": 0, "private_key_sha256": 0})
+    # Hanya dokumen type user — SA key berbagi koleksi tapi bukan akun user.
+    cursor = usrcollection.find({"type": "user"}, {"_id": 0, "password": 0, "private_key": 0, "private_key_sha256": 0})
     users = await cursor.to_list(length=500)
     return users
 
