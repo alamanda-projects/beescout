@@ -44,11 +44,11 @@ export const requiredEmailField = () =>
 export const requiredInt = (msg = 'Wajib diisi', min?: number, max?: number) =>
   z.preprocess(
     (v) => (v === '' || v == null ? undefined : Number(v)),
-    z.number({ required_error: msg, invalid_type_error: msg })
-      .int()
+    z.number({ error: msg })
+      .refine((n) => Number.isInteger(n), { error: msg })
       .superRefine((n, ctx) => {
-        if (min != null && n < min) ctx.addIssue({ code: z.ZodIssueCode.too_small, minimum: min, type: 'number', inclusive: true, message: `Min ${min}` })
-        if (max != null && n > max) ctx.addIssue({ code: z.ZodIssueCode.too_big, maximum: max, type: 'number', inclusive: true, message: `Maks ${max}` })
+        if (min != null && n < min) ctx.addIssue({ code: 'custom', message: `Min ${min}` })
+        if (max != null && n > max) ctx.addIssue({ code: 'custom', message: `Maks ${max}` })
       }),
   )
 
@@ -92,9 +92,9 @@ export const enumField = (
   const allowed = new Set<string>([...values, ...legacy])
   return z.string().superRefine((v, ctx) => {
     if (v == null || v === '') {
-      if (required) ctx.addIssue({ code: z.ZodIssueCode.custom, message: emptyMsg })
+      if (required) ctx.addIssue({ code: 'custom', message: emptyMsg })
       return
     }
-    if (!allowed.has(v)) ctx.addIssue({ code: z.ZodIssueCode.custom, message: invalidMsg })
+    if (!allowed.has(v)) ctx.addIssue({ code: 'custom', message: invalidMsg })
   })
 }

@@ -174,6 +174,12 @@ test-fe-user:
 test: test-backend test-fe-admin test-fe-user
 	@echo "All tests passed."
 
+# Audit dependensi (Issue #179) — butuh Node/npm dan pip-audit terpasang.
+audit:
+	cd frontend-admin && npm audit --audit-level=high
+	cd frontend-user && npm audit --audit-level=high
+	pip-audit -r repository/infra/python/packages/stdpack.txt -r repository/infra/python/packages/addpack.txt
+
 
 # ── API documentation ─────────────────────────────────────────────────────────
 

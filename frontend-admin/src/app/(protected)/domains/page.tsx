@@ -38,16 +38,16 @@ function slugPreview(raw: string): string {
 const createSchema = z.object({
   // Auto-slugify (lihat slugPreview). Refine: pastikan slug hasil tidak kosong
   // — input hanya spasi lolos min(1) tapi menghasilkan slug kosong (#114).
-  name: z.string().min(1, 'Nama domain wajib diisi').max(60)
+  name: z.string().min(1, 'Nama domain wajib diisi').max(60, 'Maksimal 60 karakter')
     .refine((v) => slugPreview(v).length > 0, 'Nama harus mengandung huruf atau angka'),
-  label: z.string().min(1, 'Label wajib diisi').max(80),
-  description: z.string().max(200).optional(),
+  label: z.string().min(1, 'Label wajib diisi').max(80, 'Maksimal 80 karakter'),
+  description: z.string().max(200, 'Maksimal 200 karakter').optional(),
 })
 type CreateFormData = z.infer<typeof createSchema>
 
 const editSchema = z.object({
-  label: z.string().min(1, 'Label wajib diisi').max(80),
-  description: z.string().max(200).optional(),
+  label: z.string().min(1, 'Label wajib diisi').max(80, 'Maksimal 80 karakter'),
+  description: z.string().max(200, 'Maksimal 200 karakter').optional(),
 })
 type EditFormData = z.infer<typeof editSchema>
 

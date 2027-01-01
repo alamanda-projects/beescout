@@ -54,9 +54,9 @@ const schema = z.object({
     sla: z.object({
       availability_start: requiredInt('Jam mulai wajib diisi', 0, 23),
       availability_end: requiredInt('Jam selesai wajib diisi', 0, 23),
-      availability_unit: z.enum(['h', 'd'], { required_error: 'Unit wajib dipilih' }),
+      availability_unit: z.enum(['h', 'd'], { error: 'Unit wajib dipilih' }),
       frequency: requiredInt('Interval frekuensi wajib diisi', 0),
-      frequency_unit: z.enum(['m', 'h', 'd'], { required_error: 'Unit wajib dipilih' }),
+      frequency_unit: z.enum(['m', 'h', 'd'], { error: 'Unit wajib dipilih' }),
       frequency_cron: cronField(),
       retention: z.string().min(1, 'Retensi data wajib diisi'),
     }),
@@ -128,7 +128,7 @@ const schema = z.object({
       classification: z.string().optional(),
     }).optional(),
     quality: z.array(z.object({
-      code: z.string().min(1),
+      code: z.string().min(1, 'Wajib diisi'),
       dimension: z.string().optional(),
       description: z.string().optional(),
       impact: z.string().optional(),
@@ -212,7 +212,7 @@ const FREQ_UNIT_LABEL: Record<string, string> = { m: 'menit', h: 'jam', d: 'hari
 // Render seluruh isi kontrak — dipakai di step Tinjauan agar user
 // melihat data utuh sebelum menyimpan.
 function ContractReview({ data, retentionValue, retentionUnit }: {
-  data: FormData
+  data: z.input<typeof schema>
   retentionValue: string
   retentionUnit: string
 }) {
@@ -342,7 +342,7 @@ export default function NewContractPage() {
   // Katalog domain untuk dropdown Pemilik (#73).
   const { data: domainOptions = [] } = useQuery({ queryKey: ['domains-basic'], queryFn: getDomainsBasic })
 
-  const form = useForm<FormData>({
+  const form = useForm<z.input<typeof schema>, unknown, FormData>({
     resolver: zodResolver(schema),
     defaultValues: {
       standard_version: STANDARD_VERSION,
