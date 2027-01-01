@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -24,6 +24,11 @@ type FormData = z.infer<typeof schema>
 export default function LoginPage() {
   const router = useRouter()
   const [isLoading, setIsLoading] = useState(false)
+  const [mounted, setMounted] = useState(false)
+
+  useEffect(() => {
+    setMounted(true)
+  }, [])
   const { register, handleSubmit, formState: { errors } } = useForm<FormData>({ resolver: zodResolver(schema) })
   const { data: setupStatus } = useQuery({
     queryKey: ['setup-status'],
@@ -38,7 +43,12 @@ export default function LoginPage() {
       router.push('/')
       router.refresh()
     } catch (err: unknown) {
-      const msg = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail || 'Login gagal.'
+      const response = (err as { response?: { status?: number; data?: { detail?: unknown } } })?.response
+      const detail = response?.data?.detail
+      let msg = 'Login gagal.'
+      if (response?.status === 429) msg = 'Terlalu banyak percobaan login. Tunggu 1 menit, lalu coba lagi.'
+      else if (typeof detail === 'string') msg = detail
+      else if (Array.isArray(detail)) msg = detail.map((e: any) => e.msg || JSON.stringify(e)).join('; ')
       toast.error(msg)
     } finally {
       setIsLoading(false)
@@ -68,7 +78,7 @@ export default function LoginPage() {
             <CardDescription className="text-slate-400">Hanya untuk akun admin dan root</CardDescription>
           </CardHeader>
           <CardContent>
-            <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+            <form method="post" onSubmit={handleSubmit(onSubmit)} className="space-y-4">
               <div className="space-y-1.5">
                 <Label htmlFor="username" className="text-slate-300">Username</Label>
                 <Input id="username" placeholder="username" autoComplete="username" autoFocus
@@ -83,7 +93,7 @@ export default function LoginPage() {
                   {...register('password')} />
                 {errors.password && <p className="text-xs text-red-400">{errors.password.message}</p>}
               </div>
-              <Button type="submit" className="w-full bg-amber-500 hover:bg-amber-600 text-slate-900 font-semibold" disabled={isLoading}>
+              <Button type="submit" className="w-full bg-amber-500 hover:bg-amber-600 text-slate-900 font-semibold" disabled={isLoading || !mounted}>
                 {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                 {isLoading ? 'Memproses...' : 'Masuk'}
               </Button>

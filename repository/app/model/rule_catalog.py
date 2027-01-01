@@ -5,7 +5,7 @@
 # # # Function: BaseModel for Rule Catalog (modular quality rules)
 # # # =======================
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import List, Optional, Literal
 
 
@@ -37,8 +37,8 @@ class RuleParam(BaseModel):
     type: PARAM_TYPES                           # tipe input
     required: bool = True
     options: Optional[List[RuleParamOption]] = None   # untuk type=select/multi
-    min_value: Optional[float] = None           # validasi: nilai minimum (type=number/date)
-    max_value: Optional[float] = None           # validasi: nilai maksimum (type=number/date)
+    min_value: Optional[float] = Field(default=None, allow_inf_nan=False)  # validasi: nilai minimum (type=number/date)
+    max_value: Optional[float] = Field(default=None, allow_inf_nan=False)  # validasi: nilai maksimum (type=number/date)
     hint: Optional[str] = None                  # teks bantuan di bawah input
 
 
