@@ -240,7 +240,9 @@ export default function NewCatalogPage() {
               </p>
             ) : (
               <div className="space-y-4">
-                {params.map((field, i) => (
+                {params.map((field, i) => {
+                  const paramErrors = form.formState.errors.params?.[i]
+                  return (
                   <div key={field.id} className="rounded-lg border border-zinc-200 p-4 space-y-3">
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-semibold text-zinc-500">Parameter {i + 1}</span>
@@ -262,6 +264,9 @@ export default function NewCatalogPage() {
                           placeholder="length"
                           className="h-8 text-xs font-mono"
                         />
+                        {paramErrors?.key && (
+                          <p className="text-xs text-red-500">{paramErrors.key.message}</p>
+                        )}
                       </div>
                       <div className="space-y-1.5">
                         <Label className="text-xs">Label Bisnis</Label>
@@ -270,6 +275,9 @@ export default function NewCatalogPage() {
                           placeholder="Panjang karakter"
                           className="h-8 text-xs"
                         />
+                        {paramErrors?.label && (
+                          <p className="text-xs text-red-500">{paramErrors.label.message}</p>
+                        )}
                       </div>
                     </div>
                     <div className="grid grid-cols-3 gap-3 items-center">
@@ -296,10 +304,16 @@ export default function NewCatalogPage() {
                           <div className="space-y-1.5">
                             <Label className="text-xs">Nilai minimum</Label>
                             <Input type="number" {...form.register(`params.${i}.min_value`)} className="h-8 text-xs" placeholder="1" />
+                            {paramErrors?.min_value && (
+                              <p className="text-xs text-red-500">{paramErrors.min_value.message}</p>
+                            )}
                           </div>
                           <div className="space-y-1.5">
                             <Label className="text-xs">Nilai maksimum</Label>
                             <Input type="number" {...form.register(`params.${i}.max_value`)} className="h-8 text-xs" placeholder="255" />
+                            {paramErrors?.max_value && (
+                              <p className="text-xs text-red-500">{paramErrors.max_value.message}</p>
+                            )}
                           </div>
                         </>
                       )}
@@ -316,8 +330,12 @@ export default function NewCatalogPage() {
                       <Label className="text-xs">Teks bantuan (opsional)</Label>
                       <Input {...form.register(`params.${i}.hint`)} placeholder="Antara 1 – 255 karakter" className="h-8 text-xs" />
                     </div>
+                    {paramErrors?.options && (
+                      <p className="text-xs text-red-500">Daftar pilihan belum valid.</p>
+                    )}
                   </div>
-                ))}
+                  )
+                })}
               </div>
             )}
           </CardContent>
