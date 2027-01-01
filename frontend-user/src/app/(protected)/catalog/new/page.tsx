@@ -38,7 +38,7 @@ const paramSchema = z.object({
 })
 
 const schema = z.object({
-  code:              z.string().min(1, 'Wajib diisi').regex(/^[a-z_]+$/, 'Hanya huruf kecil dan underscore (snake_case)'),
+  code:              z.string().min(1, 'Wajib diisi').regex(/^[A-Za-z0-9_-]{1,64}$/, 'Hanya huruf, angka, garis bawah, dan tanda hubung'),
   label:             z.string().min(1, 'Wajib diisi'),
   description:       z.string().optional(),
   layer:             z.enum(['dataset', 'column', 'both']),
@@ -148,7 +148,7 @@ export default function UserNewCatalogPage() {
                 <p className="text-[11px] text-zinc-400">Ditampilkan di sentence builder</p>
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs">Kode Teknis * <span className="font-mono text-[10px] text-zinc-400">(snake_case)</span></Label>
+                <Label className="text-xs">Kode Teknis * <span className="font-mono text-[10px] text-zinc-400">(huruf, angka, _ , -)</span></Label>
                 <Input {...form.register('code')} placeholder="null_check" className="h-9 text-sm font-mono" />
                 {form.formState.errors.code && (
                   <p className="text-xs text-red-500">{form.formState.errors.code.message}</p>

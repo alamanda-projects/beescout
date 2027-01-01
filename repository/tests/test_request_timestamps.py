@@ -17,9 +17,29 @@ def _session(level):
     return {"Cookie": f"access_token=Bearer {token}"}
 
 
+def _active_user_find_one(level, username="pembuat"):
+    async def _find_one(query, *args, **kwargs):
+        if (
+            query.get("username") == username
+            and query.get("type") == "user"
+            and query.get("is_active") is True
+        ):
+            return {
+                "username": username,
+                "type": "user",
+                "is_active": True,
+                "group_access": level,
+                "data_domain": "admin",
+            }
+        return None
+
+    return _find_one
+
+
 @pytest.mark.asyncio
 async def test_sakey_timestamps_are_taken_at_request_time(client):
     ac, mocks = client
+    mocks["usr"].find_one.side_effect = _active_user_find_one("developer")
     before = datetime.now(timezone.utc).replace(tzinfo=None)
 
     res = await ac.post("/sakey/create", headers=_session("developer"))
@@ -37,6 +57,7 @@ async def test_sakey_timestamps_are_taken_at_request_time(client):
 @pytest.mark.asyncio
 async def test_new_user_created_at_is_taken_at_request_time(client):
     ac, mocks = client
+    mocks["usr"].find_one.side_effect = _active_user_find_one("root")
     before = datetime.now()
 
     res = await ac.post(
@@ -58,7 +79,8 @@ async def test_new_user_created_at_is_taken_at_request_time(client):
 
 @pytest.mark.asyncio
 async def test_contract_number_timestamp_is_taken_at_request_time(client):
-    ac, _ = client
+    ac, mocks = client
+    mocks["usr"].find_one.side_effect = _active_user_find_one("admin")
     before = datetime.now()
 
     res = await ac.get("/datacontract/gencn", headers=_session("admin"))

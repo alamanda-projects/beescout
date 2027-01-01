@@ -81,6 +81,15 @@ async def access_verification(user_level: str, user_status: bool, user_group: li
         raise HTTPException(status_code=401, detail=usrnotactive)
 
 
+async def find_active_user(username: str):
+    """Cari user aktif (bukan SA) di DB — satu query untuk semua jalur sesi."""
+    if not username:
+        return None
+    return await usrcollection.find_one(
+        {"username": username, "type": "user", "is_active": True}
+    )
+
+
 async def access_verification_filter(
     user_uname: str,
     user_level: str,
@@ -92,13 +101,15 @@ async def access_verification_filter(
 ):
     # # User validation
     if user_client is None:
-        user_info = await usrcollection.find_one({"username": user_uname})
-        is_active = user_info.get("is_active")
-        user_id = user_info.get("username")
+        user_info = await find_active_user(user_uname)
+        user_id = user_uname
     else:
         user_info = await usrcollection.find_one({"client_id": user_client})
-        is_active = user_info.get("is_active")
-        user_id = user_info.get("client_id")
+        user_id = user_info.get("client_id") if user_info else None
+
+    if user_info is None:
+        raise HTTPException(status_code=401, detail=usrnotactive)
+    is_active = user_info.get("is_active")
 
     if is_active == False:
         raise HTTPException(status_code=401, detail=usrnotactive)
@@ -211,6 +222,16 @@ def sakey_expired(doc: dict) -> bool:
     return bool(expire_at) and expire_at < datetime.utcnow()
 
 
+async def _authorize_user(payload: dict) -> None:
+    """Status, peran, dan domain user dibaca ulang dari DB setiap request."""
+    user = await find_active_user(payload.get("usr"))
+    if not user:
+        raise HTTPException(status_code=401, detail=usrnotactive)
+    payload["lvl"] = user.get("group_access")
+    payload["tim"] = user.get("data_domain")
+    payload["sts"] = user.get("is_active")
+
+
 async def _authorize_sakey(request: Request, payload: dict) -> None:
     """Dokumen key di DB adalah sumber kebenaran: status aktif dan scope."""
     doc = await usrcollection.find_one(
@@ -218,6 +239,14 @@ async def _authorize_sakey(request: Request, payload: dict) -> None:
     )
     if not doc or not doc.get("is_active") or sakey_expired(doc):
         raise HTTPException(status_code=401, detail=usrnotactive)
+
+    # Hak efektif key mengikuti pembuatnya saat ini, bukan klaim token.
+    creator = await find_active_user(doc.get("generated_by"))
+    if not creator:
+        raise HTTPException(status_code=401, detail=usrnotactive)
+    payload["lvl"] = creator.get("group_access")
+    payload["tim"] = creator.get("data_domain")
+    payload["sts"] = creator.get("is_active")
 
     scopes = doc.get("scopes")
     payload["scopes"] = scopes
@@ -247,4 +276,6 @@ async def token_verification(request: Request):
     payload = _decode_session(token)
     if payload.get("typ") == "sa":
         await _authorize_sakey(request, payload)
+    else:
+        await _authorize_user(payload)
     return payload

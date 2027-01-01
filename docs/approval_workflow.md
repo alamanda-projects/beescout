@@ -66,6 +66,9 @@ Hanya stakeholder yang **username-nya terisi** *dan* **user-nya aktif** di kolek
 - **Minimum 1 suara `approved` per peran** yang punya approver.
 - Peran yang kosong (mis. kontrak tanpa stakeholder Consumer ber-username) → dianggap **auto-pass** dan dicatat di field `fallback_roles` untuk audit trail.
 - Satu vote `rejected` dari peran manapun langsung membatalkan pengajuan (veto tetap berlaku).
+- Nilai vote hanya `approved` atau `rejected`; nilai lain ditolak `422`.
+- Vote disimpan atomik hanya selama approval berstatus `pending` dan user belum punya vote valid; vote ganda atau approval yang sudah selesai menghasilkan `409`. Vote lama dengan nilai tidak dikenal boleh diganti.
+- Perubahan status `pending` → `approved`/`rejected` diklaim secara kondisional, sehingga bila beberapa vote tiba bersamaan hanya satu hasil yang diterapkan. Bila penerapan gagal karena exception, status dikembalikan ke `pending`.
 
 Contoh approval doc setelah perubahan:
 
