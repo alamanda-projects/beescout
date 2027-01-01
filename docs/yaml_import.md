@@ -6,11 +6,15 @@ BeeScout mendukung pengelolaan Data Contract secara deklaratif menggunakan file 
 
 Sistem melakukan validasi berlapis saat file YAML diunggah:
 
-1. **Layer 1: YAML Syntax**: Memastikan file adalah format YAML yang valid.
-2. **Layer 2: BeeScout Schema**:
+1. **Layer 1: YAML Syntax**: Memastikan file adalah format YAML yang valid. Parsing dijalankan di threadpool agar event loop tidak tertahan.
+2. **Layer 2: Struktur**: Bentuk dokumen diperiksa sebelum isi divalidasi — `metadata` harus mapping; `metadata.description` dan `metadata.sla` harus mapping; `metadata.stakeholders`, `metadata.quality`, `metadata.consumer`, `model`, dan `ports` harus list berisi mapping; `model[].quality` harus list berisi mapping; `model[].semantic` harus mapping. Field opsional yang bernilai `null` diperlakukan sama seperti tidak ada (`metadata` dan `model` tetap wajib berupa objek). Struktur yang salah membuat `/contracts/validate-yaml` mengembalikan `200` dengan `valid: false` (`layer: yaml_structure`), sedangkan `/contracts/import-yaml` mengembalikan `422`.
+3. **Layer 3: BeeScout Schema**:
     - Memastikan adanya field wajib (`standard_version`, `metadata`, `name`, `owner`, dll).
     - Memvalidasi tipe data (misal: `retention` harus integer).
     - Memvalidasi nilai enum (misal: `role` stakeholder harus sesuai BeeScout standard).
+4. **Layer 4: Model `All`**: Sebelum lolos validasi atau disimpan, dokumen dicocokkan dengan model Pydantic `All`. Tanggal YAML dinormalisasi menjadi string ISO terlebih dahulu. Saat import, field milik server (`created_by`, `managers`, `approval_status`, `pending_*`, `approval_id`) diabaikan dan diisi sistem.
+
+**Batas ukuran file**: unggahan YAML maksimal **512 KB**. File yang lebih besar ditolak dengan HTTP `413` dan pesan yang menyebut batas ukuran. Dokumen dengan alias YAML berlebihan juga ditolak sebagai tidak valid: batasnya **50.000 simpul**, total teks **2.000.000 karakter** (termasuk pengulangan alias), dan kedalaman bersarang maksimal **50 tingkat**. Nilai yang tidak dapat disimpan MongoDB juga ditolak: kunci mapping harus string tanpa karakter NUL, bilangan bulat harus dalam rentang 64-bit bertanda, dan tipe nilai yang didukung hanya teks, angka, boolean, `null`, daftar, mapping, dan tanggal.
 
 ## 🛠️ Endpoints Terkait
 
