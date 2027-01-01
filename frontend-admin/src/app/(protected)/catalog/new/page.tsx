@@ -123,7 +123,12 @@ export default function NewCatalogPage() {
         Modul baru akan muncul di Sentence Builder tanpa perlu perubahan kode.
       </div>
 
-      <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+      <form
+        onSubmit={form.handleSubmit(onSubmit, () => {
+          toast.error('Ada isian yang belum valid. Periksa kembali form, termasuk bagian parameter.')
+        })}
+        className="space-y-4"
+      >
         {/* Identitas */}
         <Card>
           <CardHeader className="pb-3">

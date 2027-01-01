@@ -132,7 +132,12 @@ export default function UserNewCatalogPage() {
         Status pengajuan dapat dipantau di halaman <strong>Pengajuan Saya</strong>. Modul baru muncul di Sentence Builder setelah disetujui.
       </div>
 
-      <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+      <form
+        onSubmit={form.handleSubmit(onSubmit, () => {
+          toast.error('Ada isian yang belum valid. Periksa kembali form, termasuk bagian parameter.')
+        })}
+        className="space-y-4"
+      >
         <Card>
           <CardHeader className="pb-3">
             <CardTitle className="text-sm">Identitas Modul</CardTitle>

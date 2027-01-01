@@ -172,7 +172,12 @@ export default function EditCatalogPage() {
         </p>
       </div>
 
-      <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+      <form
+        onSubmit={form.handleSubmit(onSubmit, () => {
+          toast.error('Ada isian yang belum valid. Periksa kembali form, termasuk bagian parameter.')
+        })}
+        className="space-y-4"
+      >
         {/* Identitas */}
         <Card>
           <CardHeader className="pb-3">
