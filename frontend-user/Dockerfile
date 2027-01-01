@@ -6,7 +6,7 @@
 # =======================
 
 # ── Stage 1: Install dependencies ─────────────────────────────────────────────
-FROM node:20-alpine AS deps
+FROM node:26-alpine AS deps
 WORKDIR /app
 
 COPY package.json package-lock.json* ./
@@ -16,7 +16,7 @@ RUN --mount=type=cache,target=/root/.npm npm ci --prefer-offline
 
 # ── Dev stage: hot-reload server (targeted by docker-compose.dev.yml) ─────────
 # Punya node_modules lengkap (termasuk `next` CLI) — runner stage tidak.
-FROM node:20-alpine AS dev
+FROM node:26-alpine AS dev
 WORKDIR /app
 ENV NODE_ENV=development
 COPY --from=deps /app/node_modules ./node_modules
@@ -25,7 +25,7 @@ EXPOSE 3000
 CMD ["npm", "run", "dev"]
 
 # ── Stage 2: Build application ────────────────────────────────────────────────
-FROM node:20-alpine AS builder
+FROM node:26-alpine AS builder
 WORKDIR /app
 
 COPY --from=deps /app/node_modules ./node_modules
@@ -38,7 +38,7 @@ ENV NEXT_PUBLIC_API_BASE=$NEXT_PUBLIC_API_BASE
 RUN npm run build
 
 # ── Stage 3: Production runtime ───────────────────────────────────────────────
-FROM node:20-alpine AS runner
+FROM node:26-alpine AS runner
 WORKDIR /app
 
 ENV NODE_ENV=production
