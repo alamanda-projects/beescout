@@ -29,6 +29,7 @@ Kami mengikuti standar [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Import YAML + Edit button di detail page user panel** (#25): Header halaman detail kontrak user panel kini punya tombol Edit dan Import YAML.
 
 ### Changed
+- **Satu angka versi standar** (#165): versi standar BeeScout kini bersumber dari satu file `data-contract/VERSION` (`0.5.0`), dan contoh, dokumen, kedua aplikasi, serta hasil konversi ODCS diselaraskan. Tes baru gagal dan menyebut file serta baris bila ada nilai yang menyimpang.
 - **BREAKING: SA Key dibuat dengan `POST /sakey/create`** (#182): `GET` dihapus dan dijawab 405. Ganti method di skrip integrasi; parameter `scope` tidak berubah. Waktu di endpoint SA Key kini dikirim sebagai UTC berakhiran `Z`.
 - **Nilai kontrak diperiksa di semua jalur tulis** (#184): Pilihan, tanggal, retensi (maksimal setara 100 tahun), peran stakeholder, dan nama kolom yang tidak sah ditolak 422 di tambah, ubah, validasi YAML, dan import YAML. Kontrak lama yang tidak sah tetap bisa dibaca, tetapi harus diperbaiki sebelum disimpan ulang.
 - **Paket diperbarui** (#179): Next.js 15.0.3 ke 15.5.31, dan versi paket Python dikunci.

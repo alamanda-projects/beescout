@@ -18,6 +18,7 @@ import { useState, useRef, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
 import { contractPath } from '@/lib/contract-url'
 import { validateYaml, importYaml } from '@/lib/api/catalog'
+import { STANDARD_VERSION } from '@/types/contract'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Separator } from '@/components/ui/separator'
@@ -284,7 +285,7 @@ function ImportYamlModal({ context, contractNumber, onPrefill, onClose }: ModalP
                 value={pasteText}
                 onChange={e => { setPasteText(e.target.value); setFile(null) }}
                 rows={5}
-                placeholder={'standard_version: 0.0.0\ncontract_number: ...\nmetadata:\n  name: ...'}
+                placeholder={`standard_version: ${STANDARD_VERSION}\ncontract_number: ...\nmetadata:\n  name: ...`}
                 className="w-full rounded-md border border-zinc-200 bg-zinc-50 p-3 font-mono text-xs text-zinc-700 resize-none focus:outline-none focus:border-amber-400"
               />
             </>

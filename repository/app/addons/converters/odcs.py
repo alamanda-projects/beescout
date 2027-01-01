@@ -222,7 +222,7 @@ def beescout_to_odcs(contract: dict) -> str:
 
 # Default standard_version untuk ODCS yang tidak membawa customProperties dari
 # BeeScout (mis. kontrak ODCS eksternal). Sengaja konservatif.
-DEFAULT_STANDARD_VERSION = "0.0.0"
+DEFAULT_STANDARD_VERSION = "0.5.0"
 
 # Field top-level ODCS yang tidak punya padanan BeeScout → di-drop saat import.
 _ODCS_ONLY_TOPLEVEL = ("tenant", "domain", "status", "support", "price", "dataProduct")

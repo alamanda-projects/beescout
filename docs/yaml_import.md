@@ -80,7 +80,7 @@ Kontrak format **ODCS v3** bisa langsung diimport ke BeeScout — tidak perlu ko
 
 - **Endpoint**: `POST /contracts/validate-yaml?format=odcs` dan `POST /contracts/import-yaml?format=odcs`. Saat `format=odcs`, YAML dikonversi ODCS→BeeScout (`odcs_to_beescout`) lalu lewat **jalur validasi & enforcement yang sama** dengan import BeeScout native (defense-in-depth tetap berlaku).
 - **UI**: di modal **Import**, pilih **Format sumber: ODCS**. Validasi & warning konversi tampil sebelum konfirmasi simpan.
-- **Warnings**: field ODCS-specific tanpa padanan BeeScout (`tenant`, `status`, `price`, dll) **di-drop dengan warning** (tidak menggagalkan). `standard_version` yang tidak ada diisi default.
+- **Warnings**: field ODCS-specific tanpa padanan BeeScout (`tenant`, `status`, `price`, dll) **di-drop dengan warning** (tidak menggagalkan). `standard_version` yang tidak ada diisi default `0.5.0`.
 - **Field wajib**: hasil konversi tetap divalidasi schema BeeScout — ODCS yang kekurangan field wajib (mis. `description`, `stakeholders.email`) akan ditolak (422) agar integritas terjaga.
 - **Round-trip**: BeeScout→ODCS→BeeScout lossless (field BeeScout-specific dipulihkan dari `customProperties`). Diuji di [`test_odcs_converter.py`](../repository/tests/test_odcs_converter.py).
 - Konverter dua arah co-located di [`odcs_converter.py`](../repository/app/core/odcs_converter.py) (`beescout_to_odcs` + `odcs_to_beescout`) agar mapping tidak drift.

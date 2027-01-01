@@ -4,6 +4,8 @@
 **Tanggal**: 2026-07-12
 **Decider**: @haninp
 
+> **Catatan 2026-12-31**: Penomoran resmi standar BeeScout mengikuti `0.5.0` ([#165](https://github.com/alamanda-projects/beescout/issues/165)); catatan bump versi di bawah adalah sejarah dan tidak diubah.
+
 ---
 
 ## Konteks
