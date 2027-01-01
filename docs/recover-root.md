@@ -174,7 +174,7 @@ Bisa, tapi password akan tercatat di shell history dan mungkin di proses listing
 
 ## Lihat juga
 
-- [CLAUDE.md → Troubleshooting](../CLAUDE.md) — referensi cepat untuk AI agent & developer
+- [AGENTS.md → Troubleshooting](../AGENTS.md) — referensi cepat untuk AI agent & developer
 - [`repository/scripts/recover_root.py`](../repository/scripts/recover_root.py) — source code (docstring detail desain)
 - [`repository/tests/test_recover_root.py`](../repository/tests/test_recover_root.py) — invariant yang dijamin
 - Issue [#59](https://github.com/alamanda-projects/beescout/issues/59) — single-active-root invariant

@@ -31,6 +31,7 @@
 
 # Dokumentasi & guardrails
 /docs/                  @haninp
+/AGENTS.md              @haninp
 /CLAUDE.md              @haninp
 /CONTRIBUTING.md        @haninp
 /GOVERNANCE.md          @haninp

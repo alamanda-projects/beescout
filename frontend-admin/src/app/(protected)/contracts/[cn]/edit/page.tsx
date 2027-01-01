@@ -1137,7 +1137,7 @@ export default function EditContractPage() {
 
 function PortProperties({ portIndex, form }: { portIndex: number; form: any }) {
   // properties (nested array) dikelola via watch+setValue — useFieldArray
-  // dengan nama dinamis dilarang (crash saat index parent bergeser, CLAUDE.md).
+  // dengan nama dinamis dilarang (crash saat index parent bergeser, AGENTS.md).
   const props: { name?: string; value?: string }[] = form.watch(`ports.${portIndex}.properties`) ?? []
   const setProps = (next: typeof props) => form.setValue(`ports.${portIndex}.properties`, next)
   return (

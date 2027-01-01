@@ -291,7 +291,7 @@ Scope draft awal (untuk referensi):
 - Migration script `repository/scripts/migrate_pydantic_strict.py`:
   - Backfill default value sesuai catatan kolom Catatan di tabel di atas
   - Dry-run default; `--apply` execute. Idempoten.
-- Bump `metadata.version` per [CLAUDE.md Schema Versioning](../CLAUDE.md) — major (breaking)
+- Bump `metadata.version` per [AGENTS.md Schema Versioning](../AGENTS.md) — major (breaking)
 - Bump `standard_version` di [`data-contract/`](../data-contract/) — minor (relax-checking yang sebelumnya tidak strict)
 
 ### PR-C — Override-relax & spec update (hanya jika maintainer flag)

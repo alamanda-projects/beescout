@@ -3,7 +3,7 @@ Generate Postman Collection v2.1 dari skema OpenAPI FastAPI BeeScout (#55).
 
 Ini menjadikan koleksi Postman selalu in-sync dengan API: source of truth
 tetap `repository/app/main.py` + Pydantic models. Jalankan ulang setiap kali
-ada endpoint berubah (lihat CLAUDE.md "Definition of Done").
+ada endpoint berubah (lihat AGENTS.md "Definition of Done").
 
 Output:
     docs/api/beescout.postman_collection.json   (komit ke repo)
@@ -179,7 +179,7 @@ def main() -> int:
             "description": (
                 "Auto-generated Postman Collection dari FastAPI OpenAPI schema. "
                 "Jangan edit manual — jalankan `make regen-postman` setelah mengubah "
-                "endpoint backend (lihat CLAUDE.md DoD). "
+                "endpoint backend (lihat AGENTS.md DoD). "
                 "Setup awal & cara login: lihat docs/api/README.md."
             ),
             "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",

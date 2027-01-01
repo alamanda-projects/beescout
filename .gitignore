@@ -6,8 +6,13 @@ node_modules/
 # disable file
 *.disable
 
-# claude
-.claude
+# claude — hanya skills yang dibagikan; plans & settings lokal tetap privat
+.claude/*
+!.claude/skills/
+.claude/skills/agent-tracker/
+
+# opencode — agent lokal tidak ikut dibagikan
+.opencode/agents/beescout-*.md
 
 # Local YAML
 *-local.yml

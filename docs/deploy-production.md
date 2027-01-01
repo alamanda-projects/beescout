@@ -158,7 +158,7 @@ lihat [credentials.md → Rotasi Secret](credentials.md#rotasi-secret-production
   ```
 - **Uji restore minimal 1×** sebelum go-live (`mongorestore --archive --gzip`).
 - Cek log startup backend — tidak boleh ada `DuplicateKeyError` saat build
-  unique index (lihat troubleshooting di [CLAUDE.md](../CLAUDE.md)).
+  unique index (lihat troubleshooting di [AGENTS.md](../AGENTS.md)).
 
 ## 8. Logging & observability
 
@@ -234,7 +234,7 @@ make up                          # rebuild dari kode lama
 | Suspect breach / akun bocor | Rotasi semua secret (bagian 3) → `make up` → revoke sesi (restart backend meng-invalidasi token via secret baru) |
 | Data corrupt / loss | Restore dump MongoDB terbaru (bagian 7) |
 | Service down | `docker compose ps` & `docker compose logs -f <service>`; cek disk (`docker system df`) |
-| MongoDB crash-loop | Lihat troubleshooting WiredTiger / DuplicateKeyError di [CLAUDE.md](../CLAUDE.md) |
+| MongoDB crash-loop | Lihat troubleshooting WiredTiger / DuplicateKeyError di [AGENTS.md](../AGENTS.md) |
 
 - **Kontak operasional:** operator/admin instance Anda sendiri — tentukan &
   catat di runbook internal organisasi Anda (BeeScout tidak menyediakan

@@ -184,7 +184,7 @@ audit:
 # ── API documentation ─────────────────────────────────────────────────────────
 
 # Regenerate docs/api/beescout.postman_collection.json dari skema OpenAPI
-# FastAPI. Wajib dijalankan setiap kali ada perubahan endpoint (CLAUDE.md DoD).
+# FastAPI. Wajib dijalankan setiap kali ada perubahan endpoint (AGENTS.md DoD).
 # Mount source app + scripts + docs ke container backend; tidak menyentuh DB.
 regen-postman:
 	docker compose run --rm --no-deps --user root \

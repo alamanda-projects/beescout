@@ -87,7 +87,7 @@ Mode dev tidak memakai nginx. Alamat `app.localhost` / `admin.localhost` beserta
 
 ### Langkah 2 — Baca konvensi kode (5 menit)
 
-Wajib baca cepat: [CLAUDE.md](../CLAUDE.md) — gotchas yang sudah pernah menggigit kontributor sebelumnya (RHF nested arrays, FastAPI 422, dll). Mengabaikan ini = waktu hilang debugging hal yang sudah didokumentasikan.
+Wajib baca cepat: [AGENTS.md](../AGENTS.md) — gotchas yang sudah pernah menggigit kontributor sebelumnya (RHF nested arrays, FastAPI 422, dll). Mengabaikan ini = waktu hilang debugging hal yang sudah didokumentasikan.
 
 ### Langkah 3 — Pilih issue "good first issue" atau ambil "Next" dari roadmap (5 menit)
 
@@ -133,7 +133,7 @@ Reviewer akan datang dari [CODEOWNERS](../CODEOWNERS). Setelah approved, di-merg
 1. **Anda buka issue** seperti Jalur 1 (Business Idea atau Tech Proposal)
 2. **Setup lokal** seperti Jalur 2
 3. **Beri instruksi natural** ke AI agent. Contoh ke Claude Code:
-   > *"Baca CLAUDE.md dan ROADMAP.md. Lalu kerjakan issue #42 — tambah filter "tampilkan hanya yang expired" di halaman Data Contract admin. Pastikan ikut konvensi RHF dan stringify error 422 sesuai panduan."*
+   > *"Baca AGENTS.md dan ROADMAP.md. Lalu kerjakan issue #42 — tambah filter "tampilkan hanya yang expired" di halaman Data Contract admin. Pastikan ikut konvensi RHF dan stringify error 422 sesuai panduan."*
 4. **AI akan eksekusi**, Anda jadi **reviewer + operator**
 5. **Anda baca diff sebelum commit**. Tidak paham satu baris? tanya AI atau googling. Jangan commit yang tidak Anda paham.
 6. **Buka PR**, di **AI Usage Disclosure** centang **AI-driven** dengan jujur
@@ -171,9 +171,9 @@ Apa yang terjadi selanjutnya:
 | Saat | Pergi ke |
 |---|---|
 | Tidak tahu masalah/ide saya valid atau bukan | [GitHub Discussions](https://github.com/alamanda-projects/beescout/discussions) — tanya dulu sebelum buka issue |
-| Setup lokal error | [getting-started.md — Troubleshooting](../getting-started.md), atau [CLAUDE.md](../CLAUDE.md) section "Common Troubleshooting" |
+| Setup lokal error | [getting-started.md — Troubleshooting](../getting-started.md), atau [AGENTS.md](../AGENTS.md) section "Common Troubleshooting" |
 | Tidak yakin konvensi kode | Cari pola serupa di codebase, atau tanya di issue/PR |
-| AI menghasilkan kode aneh | [CLAUDE.md](../CLAUDE.md) — kalau AI Anda ikuti panduan ini, kualitas seharusnya konsisten |
+| AI menghasilkan kode aneh | [AGENTS.md](../AGENTS.md) — kalau AI Anda ikuti panduan ini, kualitas seharusnya konsisten |
 | Pertanyaan keamanan | Jangan post publik. Lihat [SECURITY.md](../SECURITY.md) |
 
 ---
