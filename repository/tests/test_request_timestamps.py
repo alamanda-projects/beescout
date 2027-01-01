@@ -3,7 +3,7 @@ Timestamp harus dihitung per request, bukan sekali saat modul di-import —
 nilai beku membuat `created_at`/`generated_at` berisi waktu start server.
 """
 
-from datetime import datetime
+from datetime import datetime, timezone
 
 import pytest
 
@@ -40,15 +40,18 @@ def _active_user_find_one(level, username="pembuat"):
 async def test_sakey_timestamps_are_taken_at_request_time(client):
     ac, mocks = client
     mocks["usr"].find_one.side_effect = _active_user_find_one("developer")
-    before = datetime.now()
+    before = datetime.now(timezone.utc).replace(tzinfo=None)
 
-    res = await ac.get("/sakey/create", headers=_session("developer"))
+    res = await ac.post("/sakey/create", headers=_session("developer"))
 
     assert res.status_code == 200, res.text
     stored = mocks["usr"].insert_one.await_args.args[0]
     assert stored["generated_at"] >= before
     assert stored["created_at"] >= before
-    assert datetime.fromisoformat(res.json()["generated_at"]) >= before
+    generated_at = datetime.fromisoformat(
+        res.json()["generated_at"].replace("Z", "+00:00")
+    ).replace(tzinfo=None)
+    assert generated_at >= before
 
 
 @pytest.mark.asyncio

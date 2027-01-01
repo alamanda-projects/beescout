@@ -10,7 +10,7 @@ import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Key } from 'lucide-react'
 import { ROLE_LABELS } from '@/types/user'
-import { formatDate } from '@/lib/utils'
+import { formatDate, getSAKeyStatus } from '@/lib/utils'
 import type { SAKey } from '@/types/user'
 
 function InfoRow({ label, value }: { label: string; value?: string | null }) {
@@ -81,14 +81,17 @@ export default function AdminProfilePage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {saData.sakeys.map((key: SAKey) => (
-                  <TableRow key={key.client_id}>
-                    <TableCell><code className="text-xs bg-slate-100 px-1.5 py-0.5 rounded">{key.client_id}</code></TableCell>
-                    <TableCell className="text-sm text-muted-foreground">{formatDate(key.generated_at)}</TableCell>
-                    <TableCell className="text-sm text-muted-foreground">{formatDate(key.expire_at)}</TableCell>
-                    <TableCell><Badge variant={key.is_active ? 'success' : 'secondary'}>{key.is_active ? 'Aktif' : 'Nonaktif'}</Badge></TableCell>
-                  </TableRow>
-                ))}
+                {saData.sakeys.map((key: SAKey) => {
+                  const status = getSAKeyStatus(key)
+                  return (
+                    <TableRow key={key.client_id}>
+                      <TableCell><code className="text-xs bg-slate-100 px-1.5 py-0.5 rounded">{key.client_id}</code></TableCell>
+                      <TableCell className="text-sm text-muted-foreground">{formatDate(key.generated_at)}</TableCell>
+                      <TableCell className="text-sm text-muted-foreground">{formatDate(key.expire_at)}</TableCell>
+                      <TableCell><Badge variant={status.variant}>{status.label}</Badge></TableCell>
+                    </TableRow>
+                  )
+                })}
               </TableBody>
             </Table>
           </CardContent>
