@@ -67,6 +67,7 @@ Kami mengikuti standar [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Setup scripts terpisah**: `scripts/install/setup.sh`, `setup.bat`, `setup-mac.command` dihapus — fungsi auto-generate `.env` dipindah ke `start.sh`/`start.bat` saat first run.
 
 ### Fixed
+- **Batas angka kosong di katalog** (#234): Batas minimum dan maksimum yang dikosongkan pada form katalog kini tersimpan kosong (`null`), bukan `0`, dan angka `0` yang diketik tetap tersimpan `0`; berlaku di form tambah dan ubah panel admin serta form pengajuan panel user. Aturan kualitas berparameter angka tanpa batas kini bisa dipakai di kedua aplikasi tanpa pesan "Maksimal null" atau "Minimal null".
 - **Form katalog dan isian parameter** (#231): Ketiga form katalog (admin tambah, admin ubah, panel user) kini menampilkan pesan kesalahan di bawah tiap isian parameter yang salah dan memberi tahu saat form yang belum valid dikirim. Aturan buatan sendiri yang punya parameter juga bisa diubah lagi dari panel admin.
 - **Menu samping di layar HP** (#232): di layar sempit menu samping kini tersembunyi dan bisa dibuka lewat tombol menu di header, lalu ditutup lewat tombol Tutup, klik area gelap, tombol Escape, atau saat pindah halaman; berlaku di panel admin dan user.
 - **Tanggal terbalik di form kontrak** (#230): tanggal berakhir yang sebelum tanggal mulai kini ditegur di langkahnya (Informasi Dasar dan Pemangku Kepentingan) saat klik Selanjutnya, di kedua aplikasi, tanpa menunggu Simpan.
